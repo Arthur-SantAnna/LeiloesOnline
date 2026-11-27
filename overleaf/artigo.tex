@@ -1,0 +1,561 @@
+\documentclass[12pt]{article}
+
+\usepackage{sbc-template}
+\usepackage{graphicx,url}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[brazil]{babel}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{enumitem}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds,shadows}
+
+\setlist{itemsep=2pt,topsep=4pt,parsep=0pt}
+
+\sloppy
+
+\title{Sistema Distribuído de Leilões Online em Tempo Real:\\
+Consistência de Lances Concorrentes e Difusão Escalável\\
+com Microsserviços Conteinerizados}
+
+\author{Arthur Sant'Anna de Carvalho Santos\inst{1}, Daniel Telles de Oliveira\inst{1},\\
+Guilherme Garcia Oliveira\inst{1}, Luca Torres Villela\inst{1}}
+
+\address{Centro Universitário SENAI CIMATEC\\
+Salvador, BA, Brasil
+\nextinstitute
+Sistemas Distribuídos e Programação Paralela (2026.2)\\
+Prof. Claudio Junior Nascimento da Silva
+\email{\{arthur, d.oliveira, guilherme.g.oliveira, luca.villela\}@aln.senaicimatec.edu.br}
+}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Online auctions are a demanding scenario for distributed systems: many users
+submit bids for the same item within milliseconds, especially near the
+closing time, and every accepted bid must reach all connected participants
+almost instantly. This paper presents the design of a real-time auction system
+based on containerized microservices orchestrated with Docker Compose. The
+architecture combines an NGINX load balancer, replicated stateless services,
+an event broker (RabbitMQ) for publish/subscribe dissemination over
+WebSockets, Redis for hot auction state and PostgreSQL for durable storage.
+Two concurrency control strategies are proposed and will be experimentally
+compared: pessimistic locking in the relational database and atomic validation
+through Lua scripts in Redis. The evaluation methodology covers correctness
+under concurrency, load tests with simulated users, fault injection and a live
+demonstration with real participants.
+\end{abstract}
+
+\begin{resumo}
+Leilões online constituem um cenário exigente para sistemas distribuídos:
+muitos usuários enviam lances para o mesmo item em intervalos de
+milissegundos, sobretudo próximo ao encerramento, e cada lance aceito precisa
+chegar a todos os participantes conectados de forma praticamente instantânea.
+Este artigo apresenta o projeto de um sistema de leilões em tempo real baseado
+em microsserviços conteinerizados e orquestrados com Docker Compose. A
+arquitetura combina um balanceador de carga NGINX, serviços sem estado
+replicados, um intermediador de mensagens (RabbitMQ) para difusão do tipo
+publicação/assinatura via WebSockets, Redis para o estado ativo dos leilões e
+PostgreSQL para armazenamento durável. São propostas duas estratégias de
+controle de concorrência, a serem comparadas experimentalmente: bloqueio
+pessimista no banco relacional e validação atômica por meio de scripts Lua no
+Redis. A metodologia de avaliação contempla corretude sob concorrência, testes
+de carga com usuários simulados, injeção de falhas e uma demonstração ao vivo
+com participantes reais.
+\end{resumo}
+
+% =====================================================================
+\section{Introdução}
+\label{sec:introducao}
+
+O comércio eletrônico consolidou os leilões online como um mecanismo
+amplamente utilizado para a venda de bens, que vão de itens colecionáveis e
+veículos a imóveis e ativos de leilões judiciais. Diferentemente de uma loja
+virtual convencional, na qual o preço é fixo, em um leilão o preço é
+determinado dinamicamente pela competição entre os participantes
+\cite{krishna2010}. Essa característica transforma a aplicação em um sistema
+fortemente interativo: o valor de cada item muda a todo instante, e a decisão
+de cada participante depende de informação atualizada sobre o estado do
+leilão.
+
+Do ponto de vista de sistemas distribuídos, esse domínio reúne dois desafios
+clássicos. O primeiro é a \textbf{concorrência sobre um recurso
+compartilhado}: vários usuários, conectados a diferentes réplicas do
+servidor, tentam alterar simultaneamente o mesmo dado (o maior lance de um
+item). O segundo é a \textbf{disseminação de eventos em tempo real}: cada
+lance aceito precisa ser propagado, em tempo real e na ordem correta, a todos os
+espectadores daquele leilão, que podem ser centenas ou milhares
+\cite{coulouris2013,tanenbaum2017}.
+
+O comportamento dos próprios usuários intensifica esses desafios. Estudos
+empíricos sobre leilões na Internet mostram que uma parcela significativa dos
+lances é enviada nos instantes finais do leilão, prática conhecida como
+\textit{sniping} \cite{roth2002}. Assim, a carga não se distribui de maneira
+uniforme no tempo: ela se concentra justamente nos segundos em que a
+corretude do sistema é mais crítica, pois é nesse momento que se decide o
+vencedor.
+
+\subsection{Definição do problema}
+
+O problema tratado neste trabalho pode ser formulado da seguinte maneira:
+\textit{como projetar um sistema de leilões online, distribuído e
+horizontalmente escalável, que garanta a consistência dos lances submetidos
+de forma concorrente e, ao mesmo tempo, propague cada lance aceito a todos os
+participantes em tempo real, de forma ordenada e sem perdas, mesmo diante de
+picos de carga e de falhas parciais?}
+
+O foco do trabalho é a \textbf{consistência}, e não a minimização da
+latência: o objetivo é que nenhum participante observe um estado incorreto do
+leilão, independentemente da réplica que o atende ou da qualidade de sua
+conexão.
+
+Concretamente, a solução deve preservar as seguintes invariantes:
+\begin{enumerate}[label=(\roman*)]
+  \item um lance só é aceito se for estritamente maior que o maior lance
+        vigente acrescido do incremento mínimo do leilão;
+  \item nenhum lance é aceito após o encerramento do leilão;
+  \item dois lances concorrentes nunca são aceitos com base no mesmo valor
+        vigente (ausência de condição de corrida do tipo \textit{lost update});
+  \item nenhum lance aceito é perdido, mesmo que uma réplica do serviço falhe;
+  \item todos os participantes observam a mesma sequência de lances aceitos
+        para um dado leilão;
+  \item todo leilão termina: o encerramento ocorre em tempo finito, mesmo
+        com prorrogações.
+\end{enumerate}
+
+\subsection{Motivação}
+
+Uma implementação ingênua, na qual cada réplica lê o maior lance, compara com
+o novo valor e grava o resultado em operações separadas, funciona com poucos
+usuários, mas falha sob concorrência: duas requisições podem ler o mesmo valor
+vigente e ambas serem aceitas, produzindo um estado inconsistente
+\cite{bernstein1987,kleppmann2017}. Da mesma forma, um único servidor
+mantendo todas as conexões em tempo real torna-se rapidamente um gargalo e um
+ponto único de falha. Esses problemas motivam o uso de uma arquitetura
+distribuída, com serviços replicados, mecanismos explícitos de controle de
+concorrência e comunicação assíncrona orientada a eventos.
+
+Além da motivação técnica, o tema permite exercitar, em um único sistema, a
+maior parte dos conceitos estudados na disciplina: conteinerização,
+comunicação entre serviços, persistência, balanceamento de carga, execução
+concorrente, simulação de múltiplos usuários, tolerância a falhas e
+monitoramento.
+
+\subsection{Objetivos}
+
+O \textbf{objetivo geral} deste trabalho é desenvolver e avaliar um sistema
+distribuído de leilões online em tempo real, baseado em microsserviços
+executados em contêineres Docker e orquestrados com Docker Compose.
+
+Os \textbf{objetivos específicos} são:
+\begin{enumerate}
+  \item projetar uma arquitetura de microsserviços com serviços sem estado
+        replicáveis atrás de um balanceador de carga;
+  \item implementar a atualização instantânea de lances por meio de
+        WebSockets e de um mecanismo de publicação/assinatura;
+  \item implementar e comparar duas estratégias de controle de concorrência
+        para validação de lances: bloqueio pessimista no PostgreSQL e
+        validação atômica no Redis;
+  \item garantir tolerância a falhas de réplicas, sem perda de lances
+        aceitos;
+  \item avaliar o sistema prioritariamente quanto à corretude sob
+        concorrência e, de forma complementar, quanto à vazão e à
+        escalabilidade, por meio de testes de carga com usuários simulados;
+  \item disponibilizar o protótipo publicamente para uma demonstração ao vivo
+        com participantes reais.
+\end{enumerate}
+
+\subsection{Relevância da solução}
+
+Os problemas abordados não são exclusivos de leilões: reservas de assentos,
+venda de ingressos com alta demanda, sistemas de negociação financeira e
+jogos multijogador compartilham a mesma combinação de disputa por um recurso
+comum e necessidade de atualização em tempo real. Assim, a arquitetura e,
+principalmente, a comparação experimental entre estratégias de controle de
+concorrência fornecem subsídios para decisões de projeto em uma classe ampla
+de aplicações. Ao medir o custo de desempenho de cada estratégia sob cargas
+crescentes, o trabalho torna explícito o compromisso entre desempenho e
+garantias de durabilidade, frequentemente discutido apenas de forma
+qualitativa na literatura \cite{kleppmann2017}.
+
+O restante deste artigo está organizado da seguinte forma: a
+Seção~\ref{sec:metodologia} descreve a metodologia, incluindo arquitetura,
+tecnologias, fluxo de comunicação e estratégia de testes; a
+Seção~\ref{sec:resultados} apresentará os resultados e sua discussão; e a
+Seção~\ref{sec:conclusao} trará as conclusões e os trabalhos futuros.
+
+% =====================================================================
+\section{Metodologia}
+\label{sec:metodologia}
+
+\subsection{Requisitos do sistema}
+
+Os \textbf{requisitos funcionais} definidos para o protótipo são: (RF1)
+identificação simples do usuário por apelido, com emissão de um token de
+acesso; (RF2) cadastro de leilões com descrição, preço inicial, incremento
+mínimo e horário de encerramento; (RF3) listagem de leilões ativos; (RF4)
+envio de lances; (RF5) visualização instantânea de cada novo lance, do líder
+atual e do tempo restante; e (RF6) encerramento automático com definição do
+vencedor.
+
+Os \textbf{requisitos não funcionais} são: (RNF1) consistência dos lances
+segundo as invariantes da Seção~\ref{sec:introducao}, requisito prioritário
+do sistema; (RNF2) atualização em tempo real, entregue aos participantes de
+forma ordenada e sem lacunas; (RNF3) escalabilidade horizontal pela adição de réplicas; (RNF4)
+tolerância à falha de réplicas individuais; e (RNF5) observabilidade por meio
+de métricas e \textit{logs} estruturados.
+
+Não foi estabelecida uma meta numérica de latência. Como a demonstração
+pública ocorre por meio de um túnel na Internet, a latência percebida pelos
+participantes depende majoritariamente da rede, fora do controle do sistema.
+Por isso, a corretude é tratada como critério de sucesso, e a latência é
+apenas monitorada.
+
+\subsection{Arquitetura do sistema}
+
+A arquitetura adotada segue o estilo de microsserviços \cite{newman2021},
+com comunicação síncrona (HTTP/REST) para comandos e consultas e comunicação
+assíncrona orientada a eventos para a difusão de atualizações. A
+Figura~\ref{fig:arquitetura} apresenta a visão geral dos componentes.
+
+Uma decisão central do projeto é \textbf{separar o caminho de escrita do
+caminho de leitura em tempo real}. Os lances são enviados por requisições
+HTTP a um serviço sem estado (\textit{bid-service}), o que facilita o
+balanceamento de carga e a replicação. Já as atualizações são entregues aos
+clientes por conexões WebSocket \cite{rfc6455} mantidas por um serviço
+dedicado (\textit{notification-service}). Os dois caminhos são desacoplados
+por um intermediador de mensagens que implementa o padrão
+publicação/assinatura \cite{eugster2003}, permitindo que cada lado escale de
+forma independente.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[
+  font=\footnotesize,
+  box/.style={draw, rounded corners=2pt, align=center, minimum height=9mm,
+              minimum width=26mm, fill=white},
+  rep/.style={box, double copy shadow={shadow xshift=2pt, shadow yshift=-2pt}},
+  data/.style={draw, align=center, minimum height=9mm, minimum width=26mm,
+               fill=gray!12},
+  arr/.style={-{Stealth[length=2mm]}, thick},
+  lbl/.style={font=\scriptsize, fill=white, inner sep=1pt}
+]
+% camadas de entrada
+\node[box, minimum width=64mm] (cli) at (6.0,0) {Clientes (navegador / celular)};
+\node[box, minimum width=64mm] (cf)  at (6.0,-1.3) {Cloudflare Tunnel (HTTPS)};
+\node[box, minimum width=64mm] (ngx) at (6.0,-2.6) {NGINX: balanceamento, \textit{rate limiting}, WebSocket};
+\node[box, minimum width=24mm, dashed] (mon) at (0.9,-1.3) {Prometheus\\ + Grafana};
+% servicos
+\node[box] (auth) at (0.9,-4.6) {auth-service};
+\node[box] (auc)  at (4.2,-4.6) {auction-service};
+\node[rep] (bid)  at (7.5,-4.6) {bid-service\\ \scriptsize ($N$ réplicas)};
+\node[rep] (ntf)  at (10.8,-4.6) {notification-service\\ \scriptsize ($M$ réplicas)};
+% dados
+\node[data] (pg)    at (2.55,-6.6) {PostgreSQL\\ \scriptsize dados duráveis};
+\node[data] (redis) at (7.5,-6.6) {Redis\\ \scriptsize estado ativo};
+\node[data] (mq)    at (10.8,-6.6) {RabbitMQ\\ \scriptsize \textit{exchange} de eventos};
+\node[box]  (wrk)   at (10.8,-8.4) {persistence-worker};
+% ligacoes
+\draw[arr] (cli) -- (cf);
+\draw[arr] (cf) -- (ngx);
+\draw[thick] (ngx.south) -- (6.0,-3.55);
+\draw[thick] (0.9,-3.55) -- (10.8,-3.55);
+\draw[arr] (0.9,-3.55) -- (auth.north);
+\draw[arr] (4.2,-3.55) -- (auc.north);
+\draw[arr] (7.5,-3.55) -- (bid.north);
+\draw[arr, {Stealth[length=2mm]}-{Stealth[length=2mm]}] (10.8,-3.55) -- node[lbl, right=1pt]{WS} (ntf.north);
+\draw[arr] (auth.south) -- (pg.north west);
+\draw[arr] (auc.south) -- (pg.north east);
+\draw[arr] (auc.south east) -- (redis.north west);
+\draw[arr] (bid.south) -- node[lbl, left]{Lua} (redis.north);
+\draw[arr] (bid.east) -- ++(4mm,0) |- (mq.west);
+\draw[arr] (mq.north) -- node[lbl, right]{consome} (ntf.south);
+\draw[arr] (mq.south) -- node[lbl, right]{fila durável} (wrk.north);
+\draw[arr] (wrk.west) -| (pg.south);
+\end{tikzpicture}
+\caption{Arquitetura do sistema. Serviços com sombra são replicados. O \textit{bid-service} publica os
+lances aceitos no RabbitMQ. O
+Prometheus coleta métricas de todos os serviços. Na estratégia E1
+(Seção~\ref{sec:concorrencia}), o \textit{bid-service} acessa diretamente o
+PostgreSQL em vez do Redis.}
+\label{fig:arquitetura}
+\end{figure}
+
+\subsection{Organização dos microsserviços}
+
+O sistema é composto pelos seguintes serviços, todos implementados em
+Node.js:
+
+\begin{itemize}
+  \item \textbf{auth-service}: registra o apelido do participante e emite um
+        token JWT, verificado pelos demais serviços sem necessidade de
+        consulta centralizada a cada requisição.
+  \item \textbf{auction-service}: gerencia o ciclo de vida dos leilões
+        (criação, listagem, abertura e encerramento). Ao abrir um leilão,
+        carrega seu estado no Redis; um agendador verifica periodicamente os
+        leilões vencidos, consolida o vencedor e publica o evento
+        \texttt{leilao.encerrado}.
+  \item \textbf{bid-service} (replicado): recebe os lances via
+        \texttt{POST /api/lances}, valida o token, aplica a estratégia de
+        controle de concorrência configurada e, em caso de aceite, publica o
+        evento \texttt{lance.aceito}. Por não manter estado local, qualquer
+        réplica pode atender qualquer requisição.
+  \item \textbf{notification-service} (replicado): mantém as conexões
+        WebSocket (biblioteca Socket.IO) e organiza os clientes em salas,
+        uma por leilão. Cada réplica possui uma fila exclusiva ligada ao
+        \textit{exchange} de eventos, de modo que todas recebem todos os
+        eventos e os repassam apenas aos clientes conectados a ela.
+  \item \textbf{persistence-worker}: consome uma fila durável e grava os
+        lances aceitos no PostgreSQL de forma idempotente, usando o
+        identificador único do lance como chave primária.
+\end{itemize}
+
+\subsection{Estratégias de controle de concorrência}
+\label{sec:concorrencia}
+
+O núcleo experimental do trabalho é a comparação entre duas estratégias para
+garantir as invariantes (i) a (iii), selecionáveis por uma variável de
+ambiente do \textit{bid-service}:
+
+\textbf{E1: bloqueio pessimista no PostgreSQL.} Cada lance é processado em
+uma transação que obtém um bloqueio exclusivo sobre a linha do leilão
+(\texttt{SELECT ... FOR UPDATE}), verifica valor e prazo, insere o lance e
+atualiza o maior valor antes de confirmar a transação \cite{postgresdocs}.
+Lances para o mesmo leilão são, portanto, serializados pelo banco, enquanto
+lances para leilões distintos prosseguem em paralelo. A estratégia oferece
+durabilidade imediata, mas espera-se que o tempo de espera pelo bloqueio
+cresça rapidamente sob disputa intensa.
+
+\textbf{E2: validação atômica no Redis.} O estado ativo do leilão (maior
+valor, líder, horário de encerramento e número de sequência) é mantido em
+memória no Redis. A validação e a atualização são executadas por um script
+Lua, que o Redis executa de forma atômica, sem intercalação com outros
+comandos \cite{redisdocs}. O script também atribui a cada lance aceito um
+número de sequência monotônico por leilão, utilizado pelos clientes para
+ordenar e detectar eventos ausentes (invariante v). A persistência no
+PostgreSQL ocorre de forma assíncrona pelo \textit{persistence-worker}. Essa
+abordagem evita a contenção de bloqueios no banco, ao custo de depender da
+configuração de persistência do Redis (AOF) e da fila durável para a
+durabilidade.
+
+Uma alternativa intermediária, o controle otimista com coluna de versão
+\cite{kung1981}, foi considerada; contudo, sob alta disputa pelo mesmo
+registro, o número de repetições tende a crescer, razão pela qual se optou
+pelas duas estratégias acima, que representam extremos mais contrastantes.
+
+Em ambas as estratégias, o horário de referência é obtido do próprio
+servidor de dados (comando \texttt{TIME} do Redis ou \texttt{now()} do
+PostgreSQL), e não do relógio de cada réplica, evitando que diferenças de
+sincronização entre contêineres afetem a decisão de aceitar ou rejeitar um
+lance próximo ao encerramento \cite{tanenbaum2017}. Para mitigar o efeito do
+\textit{sniping}, adota-se a regra de \textbf{encerramento suave}
+(\textit{soft close}), mecanismo semelhante ao analisado em \cite{roth2002}:
+o leilão só termina após 30~segundos sem novos lances. Formalmente, sejam
+$t$ o instante de aceite de um lance, $T_{\mathrm{fim}}$ o encerramento vigente e
+$T_{\mathrm{orig}}$ o encerramento originalmente programado. Se $T_{\mathrm{fim}} - t <
+30$~s, o novo encerramento passa a ser
+\[
+  T_{\mathrm{fim}} \leftarrow \min\left(t + 30\,\mathrm{s},\; T_{\mathrm{orig}} + 5\,\mathrm{min}\right).
+\]
+
+Dois aspectos dessa regra merecem destaque. Primeiro, a prorrogação
+\textbf{redefine} o tempo restante para 30~segundos, em vez de somar
+30~segundos ao encerramento vigente; assim, uma sequência rápida de lances
+não acumula prorrogações. Segundo, há um \textbf{limite máximo} de 5~minutos
+além do horário original, a partir do qual o leilão passa a ter encerramento
+rígido. Mesmo sem esse limite, a disputa tende a terminar, pois cada lance
+precisa superar o anterior pelo incremento mínimo e o preço cresce até
+ultrapassar o valor máximo que os demais participantes estão dispostos a
+pagar; o limite, porém, garante a invariante (vi) inclusive diante de
+clientes automatizados, além de manter a demonstração dentro do tempo
+disponível. A prorrogação é aplicada dentro da mesma operação atômica que
+aceita o lance, de modo que nenhuma réplica observe um horário de
+encerramento desatualizado.
+
+\subsection{Fluxo de comunicação}
+
+O fluxo de um lance, desde o envio até a exibição para todos os
+participantes, ocorre nas seguintes etapas:
+
+\begin{enumerate}
+  \item O cliente envia \texttt{POST /api/lances} com o identificador do
+        leilão, o valor e o token JWT.
+  \item O NGINX aplica limitação de taxa e encaminha a requisição a uma das
+        réplicas do \textit{bid-service} segundo o algoritmo de menor número
+        de conexões.
+  \item A réplica valida o token e executa a estratégia de concorrência (E1
+        ou E2). Em caso de rejeição, responde imediatamente com o motivo
+        (valor insuficiente ou leilão encerrado).
+  \item Em caso de aceite, a réplica publica o evento \texttt{lance.aceito}
+        no RabbitMQ, com confirmação de publicação, e responde ao cliente.
+  \item O \textit{exchange} entrega uma cópia do evento à fila de cada
+        réplica do \textit{notification-service} e à fila durável do
+        \textit{persistence-worker} \cite{rabbitmqdocs}.
+  \item Cada réplica do \textit{notification-service} emite o evento para a
+        sala do leilão, alcançando todos os clientes conectados a ela.
+  \item O \textit{persistence-worker} grava o lance no PostgreSQL (no caso de
+        E2) e confirma o consumo da mensagem.
+\end{enumerate}
+
+Como as conexões WebSocket de um mesmo leilão ficam distribuídas entre várias
+réplicas, a difusão via \textit{exchange} garante que todas recebam o evento
+sem que haja comunicação direta entre elas. Se uma réplica de notificação
+falhar, o cliente reconecta automaticamente a outra réplica e solicita os
+eventos posteriores ao último número de sequência recebido, recuperando o
+estado sem lacunas.
+
+\subsection{Banco de dados e persistência}
+
+O PostgreSQL é a fonte durável de dados e contém três tabelas principais:
+\texttt{usuarios} (identificador e apelido), \texttt{leiloes} (descrição,
+preço inicial, incremento mínimo, horários de início e encerramento, maior
+lance e vencedor) e \texttt{lances} (identificador único, leilão, usuário,
+valor, número de sequência e instante de aceite). Índices sobre
+\texttt{(leilao\_id, sequencia)} permitem reconstruir rapidamente o histórico
+de um leilão.
+
+O Redis armazena o estado ativo de cada leilão em uma estrutura do tipo
+\textit{hash} e um conjunto ordenado com os horários de encerramento, usado
+pelo agendador. A persistência AOF do Redis é habilitada para reduzir a
+perda de estado em caso de reinício. Os volumes Docker garantem que os dados
+de PostgreSQL, Redis e RabbitMQ sobrevivam à recriação dos contêineres.
+
+\subsection{Estrutura dos contêineres e implantação}
+
+Cada componente é empacotado em uma imagem Docker própria \cite{merkel2014},
+e a composição completa é descrita em um arquivo do Docker Compose
+\cite{dockerdocs}. A Tabela~\ref{tab:conteineres} resume os contêineres.
+
+\begin{table}[ht]
+\centering
+\caption{Contêineres do sistema.}
+\label{tab:conteineres}
+\small
+\begin{tabularx}{\linewidth}{@{}l l X@{}}
+\toprule
+\textbf{Contêiner} & \textbf{Imagem base} & \textbf{Função} \\
+\midrule
+nginx & nginx & Proxy reverso, balanceamento, limitação de taxa e arquivos do cliente web \\
+auth-service & node & Identificação e emissão de tokens JWT \\
+auction-service & node & Ciclo de vida dos leilões e agendador de encerramento \\
+bid-service ($\times N$) & node & Recebimento e validação concorrente de lances \\
+notification-service ($\times M$) & node & Conexões WebSocket e difusão de eventos \\
+persistence-worker & node & Gravação assíncrona e idempotente de lances \\
+postgres & postgres & Armazenamento durável \\
+redis & redis & Estado ativo dos leilões e scripts atômicos \\
+rabbitmq & rabbitmq & \textit{Exchange} de eventos e filas duráveis \\
+prometheus / grafana & prom/prometheus, grafana & Coleta e visualização de métricas \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Os serviços se comunicam por uma rede interna do Docker, e apenas o NGINX
+expõe uma porta ao host. Todos os contêineres possuem verificações de saúde
+(\textit{healthchecks}) e política de reinício automático, e os serviços de
+aplicação só iniciam após a disponibilidade de suas dependências. O número de
+réplicas é definido no momento da execução, por exemplo com
+\texttt{docker compose up --scale bid-service=3}, e o NGINX descobre as
+réplicas por meio do DNS interno do Docker.
+
+Duas configurações do NGINX merecem destaque. Primeiro, como a demonstração
+pública é feita por um túnel, todas as requisições chegam ao NGINX a partir
+do mesmo endereço local; por isso, a limitação de taxa utiliza o endereço
+real do cliente informado pelo cabeçalho \texttt{CF-Connecting-IP}, além de
+um limite por usuário aplicado no \textit{bid-service}. Segundo, o cliente
+Socket.IO é configurado para utilizar exclusivamente o transporte WebSocket,
+dispensando sessões aderentes (\textit{sticky sessions}) entre as réplicas
+do \textit{notification-service}.
+
+Para a demonstração ao vivo, o sistema é executado em uma máquina de um dos
+integrantes e exposto à Internet com o Cloudflare Tunnel
+\cite{cloudflaredocs}, que cria uma conexão de saída até a rede da
+Cloudflare e fornece um endereço HTTPS público, sem necessidade de abrir
+portas no roteador. Dessa forma, colegas e avaliadores podem participar dos
+leilões a partir de seus próprios dispositivos.
+
+\subsection{Tecnologias e ferramentas utilizadas}
+
+Os serviços são desenvolvidos em \textbf{Node.js} com o \textit{framework}
+Express, escolhido pelo modelo de E/S assíncrona e orientada a eventos, adequado
+a grande número de conexões simultâneas. A comunicação em tempo real usa
+\textbf{Socket.IO} sobre WebSockets; a mensageria, \textbf{RabbitMQ}; o
+estado ativo, \textbf{Redis}; e a persistência, \textbf{PostgreSQL}. A
+infraestrutura utiliza \textbf{Docker}, \textbf{Docker Compose},
+\textbf{NGINX} e \textbf{Cloudflare Tunnel}. A observabilidade é feita com
+\textbf{Prometheus} e \textbf{Grafana}, a partir de métricas expostas pelos
+serviços (lances recebidos, aceitos e rejeitados, latência de processamento
+e conexões ativas), complementadas por \textit{logs} estruturados em formato
+JSON. Os testes utilizam \textbf{Jest} (unidade e integração) e \textbf{k6}
+(carga) \cite{k6docs}. O código é versionado com \textbf{Git} no GitHub.
+
+\subsection{Estratégia de testes}
+\label{sec:testes}
+
+A avaliação foi planejada em quatro níveis complementares:
+
+\textbf{1) Testes funcionais.} Testes de unidade e de integração verificam as
+regras de negócio (incremento mínimo, encerramento, prorrogação) e o fluxo
+completo de um lance entre os serviços.
+
+\textbf{2) Testes de corretude sob concorrência.} Um mesmo leilão recebe
+rajadas de centenas de lances simultâneos, com valores coincidentes e
+próximos ao encerramento. Ao final, um verificador percorre o histórico
+persistido e confirma as invariantes (i) a (vi): valores estritamente
+crescentes, sequência sem lacunas, nenhum lance após o encerramento,
+encerramento nunca posterior ao limite de prorrogação e igualdade entre
+lances aceitos pela API e lances persistidos. Um cenário específico simula
+participantes automatizados que cobrem continuamente o lance um do outro,
+verificando que o leilão termina no limite previsto. O mesmo teste
+é executado contra uma versão ingênua (leitura e escrita separadas), para
+evidenciar as condições de corrida que as estratégias E1 e E2 eliminam.
+
+\textbf{3) Testes de carga e escalabilidade.} Com o k6, são simulados
+participantes virtuais que enviam lances e espectadores que mantêm conexões
+WebSocket abertas. Os cenários variam o número de usuários virtuais (50, 100,
+250 e 500), o número de réplicas do \textit{bid-service} e do
+\textit{notification-service} (1, 2 e 4) e a estratégia de concorrência (E1 e
+E2). A métrica principal é o \textbf{número de violações das invariantes},
+cujo valor esperado é zero em todos os cenários. Como métricas
+complementares, registram-se a vazão de lances processados por segundo, a
+taxa de erros e, apenas para fins de observação e comparação entre E1 e E2,
+a latência de aceite medida no ambiente local, sem a interferência do túnel.
+Cada
+cenário é repetido três vezes, e a especificação do equipamento utilizado
+será registrada junto aos resultados.
+
+\textbf{4) Testes de tolerância a falhas.} Durante um teste de carga,
+réplicas do \textit{bid-service} e do \textit{notification-service} são
+interrompidas com \texttt{docker kill}. Avalia-se se o NGINX redireciona o
+tráfego para as réplicas restantes, se os clientes reconectam sem perder
+eventos, se a política de reinício restaura a réplica e se algum lance aceito
+deixa de ser persistido.
+
+Por fim, a \textbf{demonstração ao vivo}, com colegas enviando lances
+simultâneos por celular por meio do túnel público, complementa os testes
+sintéticos com um cenário de uso real.
+
+% =====================================================================
+\section{Resultados e Discussão}
+\label{sec:resultados}
+
+\textit{Seção a ser desenvolvida na entrega final, com o funcionamento do
+sistema, capturas de tela, resultados dos testes descritos na
+Seção~\ref{sec:testes}, análise crítica, dificuldades, limitações e
+desempenho da solução.}
+
+% =====================================================================
+\section{Conclusão}
+\label{sec:conclusao}
+
+\textit{Seção a ser desenvolvida na entrega final, com a síntese dos
+resultados, análise final do projeto, principais aprendizados e possíveis
+melhorias futuras.}
+
+\bibliographystyle{sbc}
+\bibliography{referencias}
+
+\end{document}
