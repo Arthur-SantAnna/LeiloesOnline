@@ -1,0 +1,32 @@
+global:
+  scrape_interval: 5s
+  evaluation_interval: 5s
+
+scrape_configs:
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:9090']
+
+  - job_name: 'auth-service'
+    static_configs:
+      - targets: ['auth-service:3001']
+
+  - job_name: 'auction-service'
+    static_configs:
+      - targets: ['auction-service:3002']
+
+  - job_name: 'bid-service'
+    dns_sd_configs:
+      - names: ['bid-service']
+        type: 'A'
+        port: 3003
+
+  - job_name: 'notification-service'
+    dns_sd_configs:
+      - names: ['notification-service']
+        type: 'A'
+        port: 3004
+
+  - job_name: 'persistence-worker'
+    static_configs:
+      - targets: ['persistence-worker:3005']
