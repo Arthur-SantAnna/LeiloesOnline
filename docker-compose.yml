@@ -1,0 +1,303 @@
+services:
+  # ===========================================================================
+  # Camada de Entrada / Proxy Reverso (único contêiner exposto ao host)
+  # ===========================================================================
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports:
+      - "${NGINX_PORT:-80}:80"
+    volumes:
+      - ./infra/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./web:/usr/share/nginx/html:ro
+    depends_on:
+      auth-service:
+        condition: service_healthy
+      auction-service:
+        condition: service_healthy
+      bid-service:
+        condition: service_healthy
+      notification-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    networks:
+      - leilao-net
+
+  # ===========================================================================
+  # Microsserviços de Aplicação (Node.js)
+  # Sem container_name fixo para suportar --scale bid-service=N --scale notification-service=M
+  # ===========================================================================
+  auth-service:
+    build:
+      context: ./services/auth-service
+    restart: unless-stopped
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      PORT: ${AUTH_SERVICE_PORT:-3001}
+      JWT_SECRET: ${JWT_SECRET:-troque-esta-chave-secreta-em-producao-2026}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-12h}
+      DATABASE_URL: ${DATABASE_URL:-postgresql://${POSTGRES_USER:-leilao}:${POSTGRES_PASSWORD:-leilao_secret}@postgres:5432/${POSTGRES_DB:-leiloes}}
+    expose:
+      - "${AUTH_SERVICE_PORT:-3001}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:3001/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - leilao-net
+
+  auction-service:
+    build:
+      context: ./services/auction-service
+    restart: unless-stopped
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      PORT: ${AUCTION_SERVICE_PORT:-3002}
+      JWT_SECRET: ${JWT_SECRET:-troque-esta-chave-secreta-em-producao-2026}
+      DATABASE_URL: ${DATABASE_URL:-postgresql://${POSTGRES_USER:-leilao}:${POSTGRES_PASSWORD:-leilao_secret}@postgres:5432/${POSTGRES_DB:-leiloes}}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      RABBITMQ_URL: ${RABBITMQ_URL:-amqp://${RABBITMQ_USER:-leilao}:${RABBITMQ_PASS:-leilao_secret}@rabbitmq:5672}
+      RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-leiloes.eventos}
+      SCHEDULER_INTERVAL_MS: ${SCHEDULER_INTERVAL_MS:-500}
+    expose:
+      - "${AUCTION_SERVICE_PORT:-3002}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:3002/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - leilao-net
+
+  bid-service:
+    build:
+      context: ./services/bid-service
+    restart: unless-stopped
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      PORT: ${BID_SERVICE_PORT:-3003}
+      JWT_SECRET: ${JWT_SECRET:-troque-esta-chave-secreta-em-producao-2026}
+      BID_STRATEGY: ${BID_STRATEGY:-redis}
+      SOFT_CLOSE_WINDOW_SECONDS: ${SOFT_CLOSE_WINDOW_SECONDS:-30}
+      SOFT_CLOSE_MAX_EXTENSION_SECONDS: ${SOFT_CLOSE_MAX_EXTENSION_SECONDS:-300}
+      BID_USER_RATE_LIMIT_PER_SEC: ${BID_USER_RATE_LIMIT_PER_SEC:-10}
+      DATABASE_URL: ${DATABASE_URL:-postgresql://${POSTGRES_USER:-leilao}:${POSTGRES_PASSWORD:-leilao_secret}@postgres:5432/${POSTGRES_DB:-leiloes}}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      RABBITMQ_URL: ${RABBITMQ_URL:-amqp://${RABBITMQ_USER:-leilao}:${RABBITMQ_PASS:-leilao_secret}@rabbitmq:5672}
+      RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-leiloes.eventos}
+    expose:
+      - "${BID_SERVICE_PORT:-3003}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:3003/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - leilao-net
+
+  notification-service:
+    build:
+      context: ./services/notification-service
+    restart: unless-stopped
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      PORT: ${NOTIFICATION_SERVICE_PORT:-3004}
+      JWT_SECRET: ${JWT_SECRET:-troque-esta-chave-secreta-em-producao-2026}
+      DATABASE_URL: ${DATABASE_URL:-postgresql://${POSTGRES_USER:-leilao}:${POSTGRES_PASSWORD:-leilao_secret}@postgres:5432/${POSTGRES_DB:-leiloes}}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      RABBITMQ_URL: ${RABBITMQ_URL:-amqp://${RABBITMQ_USER:-leilao}:${RABBITMQ_PASS:-leilao_secret}@rabbitmq:5672}
+      RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-leiloes.eventos}
+    expose:
+      - "${NOTIFICATION_SERVICE_PORT:-3004}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:3004/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - leilao-net
+
+  persistence-worker:
+    build:
+      context: ./services/persistence-worker
+    restart: unless-stopped
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      PORT: ${PERSISTENCE_WORKER_PORT:-3005}
+      DATABASE_URL: ${DATABASE_URL:-postgresql://${POSTGRES_USER:-leilao}:${POSTGRES_PASSWORD:-leilao_secret}@postgres:5432/${POSTGRES_DB:-leiloes}}
+      RABBITMQ_URL: ${RABBITMQ_URL:-amqp://${RABBITMQ_USER:-leilao}:${RABBITMQ_PASS:-leilao_secret}@rabbitmq:5672}
+      RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-leiloes.eventos}
+      RABBITMQ_PERSISTENCE_QUEUE: ${RABBITMQ_PERSISTENCE_QUEUE:-lances.persistencia}
+    expose:
+      - "${PERSISTENCE_WORKER_PORT:-3005}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:3005/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - leilao-net
+
+  # ===========================================================================
+  # Infraestrutura de Dados e Mensageria
+  # ===========================================================================
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-leilao}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-leilao_secret}
+      POSTGRES_DB: ${POSTGRES_DB:-leiloes}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+    expose:
+      - "5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+    networks:
+      - leilao-net
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec"]
+    restart: unless-stopped
+    volumes:
+      - redis_data:/data
+    expose:
+      - "6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+    networks:
+      - leilao-net
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-leilao}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS:-leilao_secret}
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    expose:
+      - "5672"
+      - "15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    networks:
+      - leilao-net
+
+  # ===========================================================================
+  # Observabilidade (Prometheus + Grafana)
+  # ===========================================================================
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    restart: unless-stopped
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+    volumes:
+      - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    expose:
+      - "9090"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:9090/-/healthy"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - leilao-net
+
+  grafana:
+    image: grafana/grafana:11.2.0
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
+    expose:
+      - "3000"
+    depends_on:
+      prometheus:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:3000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    networks:
+      - leilao-net
+
+networks:
+  leilao-net:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  redis_data:
+  rabbitmq_data:
+  prometheus_data:
+  grafana_data:
