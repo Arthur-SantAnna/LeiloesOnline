@@ -1,0 +1,11 @@
+{
+  "name": "@leiloes/auth-service",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Serviço de identificação por apelido e emissão de JWT",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "echo \"No tests implemented yet\" && exit 0"
+  }
+}
