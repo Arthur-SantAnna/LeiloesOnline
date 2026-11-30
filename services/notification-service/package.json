@@ -1,0 +1,11 @@
+{
+  "name": "@leiloes/notification-service",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Serviço replicável de WebSocket (Socket.IO) e difusão de eventos via RabbitMQ",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "echo \"No tests implemented yet\" && exit 0"
+  }
+}
