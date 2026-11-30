@@ -135,8 +135,8 @@ Save raw results (CSV/JSON) and Grafana screenshots: the article needs screensho
 
 - [x] Partial article (Introdução + Metodologia) delivered on 13/11
 - [x] Repository structure and `docker-compose.yml`
-- [ ] auth-service
-- [ ] auction-service + closing scheduler
+- [x] auth-service
+- [x] auction-service + closing scheduler
 - [ ] bid-service with E1 and E2 (+ naive, test only)
 - [ ] notification-service (Socket.IO + RabbitMQ fan-out + replay by sequence)
 - [ ] persistence-worker
