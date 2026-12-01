@@ -33,26 +33,31 @@ class HttpError extends Error {
 function serializeAuctionRow(row, redisHash = null) {
   const isOpen = row.status === 'aberto';
   const redisSeq = redisHash ? Number(redisHash.sequencia || 0) : 0;
+  const pgSeq = Number(row.sequencia_atual || 0);
+  const pgFimMs = new Date(row.fim).getTime();
 
   let status = row.status;
   let maiorLance = row.maior_lance !== null ? Number(row.maior_lance) : null;
   let liderId = row.vencedor_id !== null ? Number(row.vencedor_id) : null;
   let liderApelido = row.vencedor_apelido || null;
-  let sequencia = Number(row.sequencia_atual || 0);
-  let fimIso = new Date(row.fim).toISOString();
+  let sequencia = pgSeq;
+  let fimIso = new Date(pgFimMs).toISOString();
 
   if (isOpen && redisHash) {
     if (redisHash.status === 'encerrado') {
       status = 'encerrado';
     }
-    if (redisSeq > 0) {
+    if (redisSeq > pgSeq || (redisSeq === pgSeq && redisSeq > 0 && mayorOrLeaderMissing(maiorLance, liderApelido))) {
       maiorLance = Number(redisHash.maior_lance);
       liderId = redisHash.lider_id ? Number(redisHash.lider_id) : null;
       liderApelido = redisHash.lider_apelido || null;
       sequencia = redisSeq;
     }
     if (redisHash.fim) {
-      fimIso = new Date(Number(redisHash.fim)).toISOString();
+      const redisFimMs = Number(redisHash.fim);
+      if (Number.isFinite(redisFimMs)) {
+        fimIso = new Date(Math.max(pgFimMs, redisFimMs)).toISOString();
+      }
     }
   }
 
@@ -78,6 +83,10 @@ function serializeAuctionRow(row, redisHash = null) {
     fim_original: new Date(row.fim_original).toISOString(),
     fim: fimIso,
   };
+}
+
+function mayorOrLeaderMissing(maiorLance, liderApelido) {
+  return maiorLance === null || !liderApelido;
 }
 
 function validateEndInput({ duracao_segundos, fim }) {
@@ -499,9 +508,10 @@ async function closeAuction(id, { manual = false, motivo = 'scheduler' } = {}) {
     const lockRes = await client.query(
       `SELECT l.*,
               u.apelido AS vencedor_apelido,
-              (EXTRACT(EPOCH FROM NOW()) * 1000)::BIGINT AS pg_now_ms,
+              (EXTRACT(EPOCH FROM clock_timestamp()) * 1000)::BIGINT AS pg_now_ms,
               (EXTRACT(EPOCH FROM l.fim_original) * 1000)::BIGINT AS pg_fim_original_ms,
-              (EXTRACT(EPOCH FROM l.fim) * 1000)::BIGINT AS pg_fim_ms
+              (EXTRACT(EPOCH FROM l.fim) * 1000)::BIGINT AS pg_fim_ms,
+              COALESCE((SELECT MAX(b.sequencia) FROM lances b WHERE b.leilao_id = l.id), 0) AS pg_seq
        FROM leiloes l
        LEFT JOIN usuarios u ON u.id = l.vencedor_id
        WHERE l.id = $1
@@ -529,10 +539,11 @@ async function closeAuction(id, { manual = false, motivo = 'scheduler' } = {}) {
       return { status: 'not_open' };
     }
 
-    // Verifica estado atual no Redis antes de marcar encerrado para suportar prorrogação E1
+    // Verifica estado atual no Redis antes de marcar encerrado para suportar prorrogações E1
     const currentRedisHash = await getAuctionHash(auctionId);
     const currentRedisSeq = currentRedisHash ? Number(currentRedisHash.sequencia || 0) : 0;
     const currentRedisFimMs = currentRedisHash ? Number(currentRedisHash.fim || 0) : 0;
+    const pgSeq = Number(row.pg_seq || 0);
     const pgFimMs = Number(row.pg_fim_ms);
     const pgNowMs = Number(row.pg_now_ms);
 
@@ -540,14 +551,10 @@ async function closeAuction(id, { manual = false, motivo = 'scheduler' } = {}) {
     if (
       !manual &&
       row.status === 'aberto' &&
-      currentRedisSeq === 0 &&
+      pgSeq >= currentRedisSeq &&
       pgFimMs > currentRedisFimMs &&
       pgNowMs < pgFimMs
     ) {
-      const seqRes = await client.query(
-        'SELECT COALESCE(MAX(sequencia), 0) AS max_seq FROM lances WHERE leilao_id = $1',
-        [auctionId]
-      );
       await client.query('COMMIT');
 
       await syncAuctionScheduleFromPg(auctionId, {
@@ -555,12 +562,13 @@ async function closeAuction(id, { manual = false, motivo = 'scheduler' } = {}) {
         maiorLance: row.maior_lance,
         liderId: row.vencedor_id,
         liderApelido: row.vencedor_apelido,
-        sequencia: Number(seqRes.rows[0].max_seq || 0),
+        sequencia: pgSeq,
       });
 
       logger.debug('ZSET sincronizado com prorrogacao soft-close do PostgreSQL (E1)', {
         leilao_id: auctionId,
         novo_fim_ms: pgFimMs,
+        sequencia: pgSeq,
       });
 
       return { status: 'rescheduled_from_pg', fimMs: pgFimMs };
@@ -586,27 +594,29 @@ async function closeAuction(id, { manual = false, motivo = 'scheduler' } = {}) {
     const redisState = luaResult.state || {};
     const redisSeq = Number(redisState.sequencia || 0);
     const closeNowMs = Number(luaResult.nowMs || pgNowMs);
+    const redisFimMs = redisState.fim ? Number(redisState.fim) : 0;
+    const effectiveFimMs = Math.max(pgFimMs, redisFimMs);
 
     let finalMaiorLance = null;
     let finalVencedorId = null;
     let finalVencedorApelido = null;
     let finalSequencia = 0;
-    let finalFimMs = redisState.fim ? Number(redisState.fim) : pgFimMs;
+    let finalFimMs = effectiveFimMs;
 
-    if (redisSeq > 0) {
-      // Estado autoritativo vindo do Redis (E2)
+    if (redisSeq > pgSeq) {
+      // Estado autoritativo mais recente no Redis (E2 com persistencia assincrona pendente)
       finalMaiorLance = Number(redisState.maior_lance);
       finalVencedorId = redisState.lider_id ? Number(redisState.lider_id) : null;
       finalVencedorApelido = redisState.lider_apelido || null;
       finalSequencia = redisSeq;
     } else {
-      // Verifica se houve lances persistidos diretamente no PostgreSQL (E1)
+      // Estado autoritativo no PostgreSQL (E1 ou E2 ja persistido pelo worker)
       const topBidRes = await client.query(
         `SELECT b.valor, b.usuario_id, b.sequencia, u.apelido
          FROM lances b
          JOIN usuarios u ON u.id = b.usuario_id
          WHERE b.leilao_id = $1
-         ORDER BY b.valor DESC, b.sequencia DESC
+         ORDER BY b.sequencia DESC, b.valor DESC
          LIMIT 1`,
         [auctionId]
       );
@@ -617,16 +627,21 @@ async function closeAuction(id, { manual = false, motivo = 'scheduler' } = {}) {
         finalVencedorId = Number(topBid.usuario_id);
         finalVencedorApelido = topBid.apelido;
         finalSequencia = Number(topBid.sequencia);
+      } else if (redisSeq > 0) {
+        finalMaiorLance = Number(redisState.maior_lance);
+        finalVencedorId = redisState.lider_id ? Number(redisState.lider_id) : null;
+        finalVencedorApelido = redisState.lider_apelido || null;
+        finalSequencia = redisSeq;
       } else if (row.vencedor_id !== null && row.maior_lance !== null) {
         finalMaiorLance = Number(row.maior_lance);
         finalVencedorId = Number(row.vencedor_id);
         finalVencedorApelido = row.vencedor_apelido || null;
       }
 
-      if (manual && closeNowMs < pgFimMs) {
+      if (manual && closeNowMs < effectiveFimMs) {
         finalFimMs = closeNowMs;
       } else {
-        finalFimMs = pgFimMs;
+        finalFimMs = effectiveFimMs;
       }
     }
 
