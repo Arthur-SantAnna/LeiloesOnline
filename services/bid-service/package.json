@@ -1,11 +1,19 @@
 {
   "name": "@leiloes/bid-service",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
-  "description": "Serviço sem estado e replicável de validação concorrente de lances (E1/E2)",
+  "description": "Serviço sem estado e replicável de validação concorrente de lances (E1/E2/naive)",
   "main": "src/index.js",
   "scripts": {
     "start": "node src/index.js",
     "test": "echo \"No tests implemented yet\" && exit 0"
+  },
+  "dependencies": {
+    "amqplib": "^0.10.5",
+    "express": "^4.21.2",
+    "ioredis": "^5.4.2",
+    "jsonwebtoken": "^9.0.2",
+    "pg": "^8.13.1",
+    "prom-client": "^15.1.3"
   }
 }
