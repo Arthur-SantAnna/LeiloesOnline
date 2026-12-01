@@ -1,11 +1,17 @@
 {
   "name": "@leiloes/persistence-worker",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "Consumidor de fila durável para persistência idempotente de lances no PostgreSQL",
   "main": "src/index.js",
   "scripts": {
     "start": "node src/index.js",
     "test": "echo \"No tests implemented yet\" && exit 0"
+  },
+  "dependencies": {
+    "amqplib": "^0.10.5",
+    "express": "^4.21.2",
+    "pg": "^8.13.1",
+    "prom-client": "^15.1.3"
   }
 }
