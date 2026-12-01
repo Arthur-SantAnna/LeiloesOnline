@@ -138,9 +138,9 @@ Save raw results (CSV/JSON) and Grafana screenshots: the article needs screensho
 - [x] auth-service
 - [x] auction-service + closing scheduler
 - [x] bid-service with E1 and E2 (+ naive, test only)
-- [ ] notification-service (Socket.IO + RabbitMQ fan-out + replay by sequence)
+- [x] notification-service (Socket.IO + RabbitMQ fan-out + replay by sequence)
 - [x] persistence-worker
-- [ ] NGINX config (least_conn, rate limit with CF-Connecting-IP, WebSocket)
+- [x] NGINX config (least_conn, rate limit with CF-Connecting-IP, WebSocket)
 - [ ] Web client (login, auction list, live auction page with countdown)
 - [ ] Prometheus metrics + Grafana dashboard
 - [ ] Seed/reset script
