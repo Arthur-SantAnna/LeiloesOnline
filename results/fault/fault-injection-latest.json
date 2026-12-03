@@ -1,0 +1,206 @@
+{
+  "executedAt": "2026-12-03T23:11:18.910Z",
+  "passed": true,
+  "checks": {
+    "dockerKillReplicaStoppedAndRerouted": true,
+    "websocketReconnectedAfterKill": true,
+    "websocketZeroMissingEvents": true,
+    "composeAutoRestartedBidReplica": true,
+    "composeAutoRestartedNotifReplica": true,
+    "zeroAcceptedBidsLost": true,
+    "zeroInvariantViolations": true
+  },
+  "faultTargets": {
+    "dockerKillBidReplica": {
+      "before": {
+        "id": "c2f7ff7e98ba985acca1d6aa8cdc8ff9dea7a9485daf4563de56c532516c612f",
+        "shortId": "c2f7ff7e98ba",
+        "name": "leiloesonline-bid-service-1",
+        "hostname": "c2f7ff7e98ba",
+        "running": true,
+        "status": "running",
+        "exitCode": 0,
+        "health": "healthy",
+        "restartCount": 0
+      },
+      "duringOutage": {
+        "id": "c2f7ff7e98ba985acca1d6aa8cdc8ff9dea7a9485daf4563de56c532516c612f",
+        "shortId": "c2f7ff7e98ba",
+        "name": "leiloesonline-bid-service-1",
+        "hostname": "c2f7ff7e98ba",
+        "running": false,
+        "status": "exited",
+        "exitCode": 137,
+        "health": "unhealthy",
+        "restartCount": 0
+      }
+    },
+    "crashedBidReplica": {
+      "before": {
+        "id": "534c96ba21218f1f1ca570052f5685178e3e8db7207c2d96e73571051a44feaa",
+        "shortId": "534c96ba2121",
+        "name": "leiloesonline-bid-service-2",
+        "hostname": "534c96ba2121",
+        "running": true,
+        "status": "running",
+        "exitCode": 0,
+        "health": "healthy",
+        "restartCount": 0
+      },
+      "afterAutoRestart": {
+        "id": "534c96ba21218f1f1ca570052f5685178e3e8db7207c2d96e73571051a44feaa",
+        "shortId": "534c96ba2121",
+        "name": "leiloesonline-bid-service-2",
+        "hostname": "534c96ba2121",
+        "running": true,
+        "status": "running",
+        "exitCode": 0,
+        "health": "healthy",
+        "restartCount": 1
+      }
+    },
+    "crashedNotificationReplica": {
+      "before": {
+        "id": "54a0fc1ecb62d04824445522a2387f5f650bd7f3d8281a8a382ee5114db9c0a6",
+        "shortId": "54a0fc1ecb62",
+        "name": "leiloesonline-notification-service-1",
+        "hostname": "54a0fc1ecb62",
+        "running": true,
+        "status": "running",
+        "exitCode": 0,
+        "health": "healthy",
+        "restartCount": 0
+      },
+      "afterAutoRestart": {
+        "id": "54a0fc1ecb62d04824445522a2387f5f650bd7f3d8281a8a382ee5114db9c0a6",
+        "shortId": "54a0fc1ecb62",
+        "name": "leiloesonline-notification-service-1",
+        "hostname": "54a0fc1ecb62",
+        "running": true,
+        "status": "running",
+        "exitCode": 0,
+        "health": "healthy",
+        "restartCount": 1
+      }
+    }
+  },
+  "loadSummary": {
+    "beforeKillAccepted": 114,
+    "duringKillWindowAccepted": 193,
+    "afterKillAccepted": 242,
+    "http5xxCount": 5,
+    "transientSocketDropsRetried": 0,
+    "totalRequests": 863,
+    "totalAccepted": 549
+  },
+  "websocketSummary": {
+    "totalWatchers": 8,
+    "watchersDisconnectedAndReconnected": 4,
+    "watchers": [
+      {
+        "label": "watcher_1",
+        "initialReplica": "c1a8f228f2ed",
+        "reconnectedReplica": null,
+        "disconnectCount": 0,
+        "reconnectCount": 0,
+        "replayRecoveredCount": 0,
+        "totalUniqueEvents": 549
+      },
+      {
+        "label": "watcher_2",
+        "initialReplica": "54a0fc1ecb62",
+        "reconnectedReplica": "c1a8f228f2ed",
+        "disconnectCount": 1,
+        "reconnectCount": 1,
+        "replayRecoveredCount": 7,
+        "totalUniqueEvents": 549
+      },
+      {
+        "label": "watcher_3",
+        "initialReplica": "54a0fc1ecb62",
+        "reconnectedReplica": "c1a8f228f2ed",
+        "disconnectCount": 1,
+        "reconnectCount": 1,
+        "replayRecoveredCount": 5,
+        "totalUniqueEvents": 549
+      },
+      {
+        "label": "watcher_4",
+        "initialReplica": "c1a8f228f2ed",
+        "reconnectedReplica": null,
+        "disconnectCount": 0,
+        "reconnectCount": 0,
+        "replayRecoveredCount": 0,
+        "totalUniqueEvents": 549
+      },
+      {
+        "label": "watcher_5",
+        "initialReplica": "c1a8f228f2ed",
+        "reconnectedReplica": null,
+        "disconnectCount": 0,
+        "reconnectCount": 0,
+        "replayRecoveredCount": 0,
+        "totalUniqueEvents": 549
+      },
+      {
+        "label": "watcher_6",
+        "initialReplica": "54a0fc1ecb62",
+        "reconnectedReplica": "c1a8f228f2ed",
+        "disconnectCount": 1,
+        "reconnectCount": 1,
+        "replayRecoveredCount": 5,
+        "totalUniqueEvents": 549
+      },
+      {
+        "label": "watcher_7",
+        "initialReplica": "54a0fc1ecb62",
+        "reconnectedReplica": "c1a8f228f2ed",
+        "disconnectCount": 1,
+        "reconnectCount": 1,
+        "replayRecoveredCount": 6,
+        "totalUniqueEvents": 549
+      },
+      {
+        "label": "watcher_8",
+        "initialReplica": "c1a8f228f2ed",
+        "reconnectedReplica": null,
+        "disconnectCount": 0,
+        "reconnectCount": 0,
+        "replayRecoveredCount": 0,
+        "totalUniqueEvents": 549
+      }
+    ]
+  },
+  "invariantAudit": {
+    "auctionId": 16,
+    "descricao": "Leilão Tolerância a Falhas (Fault Injection)",
+    "status": "aberto",
+    "persistedBidsCount": 549,
+    "acceptedApiBidsCount": 549,
+    "precoInicial": 100,
+    "incrementoMinimo": 5,
+    "maiorLance": 3865,
+    "vencedorId": 1457,
+    "fimOriginalIso": "2026-12-03T23:15:07.892Z",
+    "fimIso": "2026-12-03T23:15:07.892Z",
+    "extensionSeconds": 0,
+    "totalViolations": 0,
+    "passed": true,
+    "countsByInvariant": {
+      "i": 0,
+      "ii": 0,
+      "iii": 0,
+      "iv": 0,
+      "v": 0,
+      "vi": 0
+    },
+    "violations": {
+      "i_incremento_minimo": [],
+      "ii_apos_encerramento": [],
+      "iii_lost_update": [],
+      "iv_durabilidade_api_vs_db": [],
+      "v_sequencia_monotonica": [],
+      "vi_terminacao_teto_5min": []
+    }
+  }
+}

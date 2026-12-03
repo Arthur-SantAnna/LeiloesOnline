@@ -1,0 +1,101 @@
+{
+  "executedAt": "2026-12-03T23:05:57.018Z",
+  "strategy": "redis",
+  "expectViolations": false,
+  "totalViolations": 0,
+  "passedExpectation": true,
+  "scenarios": {
+    "burstConcorrente": {
+      "scenario": "burst_concorrente_300_lances",
+      "detectedStrategy": "redis",
+      "totalSent": 300,
+      "wave1AcceptedOnSameValue": 1,
+      "wave2Accepted": 7,
+      "wave3Accepted": 5,
+      "statusBreakdown": {
+        "201": 13,
+        "422": 287
+      },
+      "latencyMs": {
+        "p50": 34.91,
+        "p95": 71.91,
+        "p99": 79.57,
+        "mean": 37.14
+      },
+      "audit": {
+        "auctionId": 10,
+        "descricao": "Concorrência Cenário A — 300 Lances Simultâneos",
+        "status": "aberto",
+        "persistedBidsCount": 13,
+        "acceptedApiBidsCount": 13,
+        "precoInicial": 100,
+        "incrementoMinimo": 10,
+        "maiorLance": 610,
+        "vencedorId": 1032,
+        "fimOriginalIso": "2026-12-03T23:03:40.306Z",
+        "fimIso": "2026-12-03T23:06:10.490Z",
+        "extensionSeconds": 150.184,
+        "totalViolations": 0,
+        "passed": true,
+        "countsByInvariant": {
+          "i": 0,
+          "ii": 0,
+          "iii": 0,
+          "iv": 0,
+          "v": 0,
+          "vi": 0
+        },
+        "violations": {
+          "i_incremento_minimo": [],
+          "ii_apos_encerramento": [],
+          "iii_lost_update": [],
+          "iv_durabilidade_api_vs_db": [],
+          "v_sequencia_monotonica": [],
+          "vi_terminacao_teto_5min": []
+        }
+      }
+    },
+    "botsContinuosTeto5Min": {
+      "scenario": "bots_continuos_teto_5min",
+      "totalAttempts": 461,
+      "acceptedCount": 384,
+      "extensionsObserved": 1,
+      "cappedBidsObserved": 383,
+      "postCloseRejected409": true,
+      "expectedHardCapIso": "2026-12-03T23:05:55.563Z",
+      "capDriftMs": 0,
+      "audit": {
+        "auctionId": 11,
+        "descricao": "Concorrência Cenário B — Bots Contínuos até Teto 5min",
+        "status": "encerrado",
+        "persistedBidsCount": 384,
+        "acceptedApiBidsCount": 384,
+        "precoInicial": 100,
+        "incrementoMinimo": 10,
+        "maiorLance": 3940,
+        "vencedorId": 848,
+        "fimOriginalIso": "2026-12-03T23:00:55.563Z",
+        "fimIso": "2026-12-03T23:05:55.563Z",
+        "extensionSeconds": 300,
+        "totalViolations": 0,
+        "passed": true,
+        "countsByInvariant": {
+          "i": 0,
+          "ii": 0,
+          "iii": 0,
+          "iv": 0,
+          "v": 0,
+          "vi": 0
+        },
+        "violations": {
+          "i_incremento_minimo": [],
+          "ii_apos_encerramento": [],
+          "iii_lost_update": [],
+          "iv_durabilidade_api_vs_db": [],
+          "v_sequencia_monotonica": [],
+          "vi_terminacao_teto_5min": []
+        }
+      }
+    }
+  }
+}

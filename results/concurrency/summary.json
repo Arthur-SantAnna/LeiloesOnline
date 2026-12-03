@@ -1,0 +1,56 @@
+{
+  "generatedAt": "2026-12-03T23:06:50.694Z",
+  "results": [
+    {
+      "strategy": "redis",
+      "total_violations": 0,
+      "inv_i": 0,
+      "inv_ii": 0,
+      "inv_iii": 0,
+      "inv_iv": 0,
+      "inv_v": 0,
+      "inv_vi": 0,
+      "wave1_same_value_accepted": 1,
+      "burst_accepted": 13,
+      "burst_p50_ms": 34.91,
+      "burst_p95_ms": 71.91,
+      "burst_p99_ms": 79.57,
+      "bots_accepted": 384,
+      "bots_extension_s": 300
+    },
+    {
+      "strategy": "postgres",
+      "total_violations": 0,
+      "inv_i": 0,
+      "inv_ii": 0,
+      "inv_iii": 0,
+      "inv_iv": 0,
+      "inv_v": 0,
+      "inv_vi": 0,
+      "wave1_same_value_accepted": 1,
+      "burst_accepted": 15,
+      "burst_p50_ms": 73.02,
+      "burst_p95_ms": 182.37,
+      "burst_p99_ms": 189.41,
+      "bots_accepted": 384,
+      "bots_extension_s": 300
+    },
+    {
+      "strategy": "naive",
+      "total_violations": 888,
+      "inv_i": 99,
+      "inv_ii": 0,
+      "inv_iii": 241,
+      "inv_iv": 0,
+      "inv_v": 548,
+      "inv_vi": 0,
+      "wave1_same_value_accepted": 2,
+      "burst_accepted": 134,
+      "burst_p50_ms": 77.81,
+      "burst_p95_ms": 128.86,
+      "burst_p99_ms": 154.07,
+      "bots_accepted": 415,
+      "bots_extension_s": 300
+    }
+  ]
+}

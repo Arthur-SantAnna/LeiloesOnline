@@ -142,9 +142,9 @@ Save raw results (CSV/JSON) and Grafana screenshots: the article needs screensho
 - [x] persistence-worker
 - [x] NGINX config (least_conn, rate limit with CF-Connecting-IP, WebSocket)
 - [x] Web client (login, auction list, live auction page with countdown)
-- [ ] Prometheus metrics + Grafana dashboard
+- [x] Prometheus metrics + Grafana dashboard
 - [x] Seed/reset script
-- [ ] Tests: Jest, invariant verifier, k6 scenarios, fault injection
+- [x] Tests: Jest, invariant verifier, k6 scenarios, fault injection
 - [ ] Results collected + screenshots
 - [ ] Article sections 3 and 4 + updated abstract
 - [ ] Demo rehearsal with the tunnel and several phones

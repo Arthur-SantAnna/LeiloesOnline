@@ -1,0 +1,8 @@
+{
+  "recordedAt": "2026-12-03T23:19:32.518Z",
+  "os": "Darwin 27.2.0 arm64",
+  "cpuModel": "Apple M4",
+  "cpuCores": 10,
+  "ramGiB": 24,
+  "dockerVersion": "Docker version 29.3.0, build 5927d80c76"
+}
