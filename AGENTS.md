@@ -141,9 +141,9 @@ Save raw results (CSV/JSON) and Grafana screenshots: the article needs screensho
 - [x] notification-service (Socket.IO + RabbitMQ fan-out + replay by sequence)
 - [x] persistence-worker
 - [x] NGINX config (least_conn, rate limit with CF-Connecting-IP, WebSocket)
-- [ ] Web client (login, auction list, live auction page with countdown)
+- [x] Web client (login, auction list, live auction page with countdown)
 - [ ] Prometheus metrics + Grafana dashboard
-- [ ] Seed/reset script
+- [x] Seed/reset script
 - [ ] Tests: Jest, invariant verifier, k6 scenarios, fault injection
 - [ ] Results collected + screenshots
 - [ ] Article sections 3 and 4 + updated abstract
