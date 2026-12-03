@@ -11,6 +11,7 @@ const {
 } = require('./metrics');
 const {
   findOrCreateUserByApelido,
+  findUserById,
   checkHealth,
   closePool,
 } = require('./db');
@@ -127,23 +128,36 @@ app.post('/api/auth/login', async (req, res, next) => {
   }
 });
 
-app.get('/api/auth/me', (req, res) => {
+app.get('/api/auth/me', async (req, res, next) => {
   const authHeader = req.headers.authorization || '';
   if (!authHeader.startsWith('Bearer ')) {
     return res.status(401).json({ erro: 'Token JWT ausente.' });
   }
 
   const token = authHeader.slice('Bearer '.length).trim();
+  let decoded;
   try {
-    const decoded = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] });
-    return res.status(200).json({
-      usuario: {
-        id: Number(decoded.id),
-        apelido: decoded.apelido,
-      },
-    });
+    decoded = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] });
   } catch (_err) {
     return res.status(401).json({ erro: 'Token JWT invalido ou expirado.' });
+  }
+
+  try {
+    const userId = Number(decoded.id);
+    const usuario = Number.isInteger(userId) && userId > 0 ? await findUserById(userId) : null;
+    if (!usuario || usuario.apelido !== decoded.apelido) {
+      return res.status(401).json({
+        erro: 'Sessao desatualizada ou usuario inexistente. Faca login novamente.',
+      });
+    }
+    return res.status(200).json({
+      usuario: {
+        id: usuario.id,
+        apelido: usuario.apelido,
+      },
+    });
+  } catch (err) {
+    return next(err);
   }
 });
 

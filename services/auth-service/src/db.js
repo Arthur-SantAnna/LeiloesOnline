@@ -54,6 +54,14 @@ async function findOrCreateUserByApelido(apelido) {
   };
 }
 
+async function findUserById(id) {
+  const res = await pool.query(
+    'SELECT id, apelido, criado_em FROM usuarios WHERE id = $1 LIMIT 1',
+    [id]
+  );
+  return res.rowCount > 0 ? res.rows[0] : null;
+}
+
 async function checkHealth() {
   await pool.query('SELECT 1');
 }
@@ -65,6 +73,7 @@ async function closePool() {
 module.exports = {
   pool,
   findOrCreateUserByApelido,
+  findUserById,
   checkHealth,
   closePool,
 };

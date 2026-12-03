@@ -15,7 +15,7 @@ const {
 } = require('./metrics');
 const { requireAuth } = require('./authMiddleware');
 const { RATE_LIMIT_PER_SEC, createUserRateLimiter } = require('./rateLimiter');
-const { checkHealth: checkPgHealth, closePool } = require('./db');
+const { verifyUserIdentity, checkHealth: checkPgHealth, closePool } = require('./db');
 const { formatMoney, checkHealth: checkRedisHealth, closeRedis } = require('./redis');
 const {
   ensureChannel,
@@ -179,6 +179,21 @@ app.post('/api/lances', requireAuth, userRateLimiter, async (req, res, next) => 
     const { auctionId, amount } = parsed;
     const bidId = crypto.randomUUID();
     const user = req.usuario;
+
+    // Garante que o usuario do JWT existe e corresponde ao apelido atual (evita tokens obsoletos apos reset)
+    const identityValid = await verifyUserIdentity(user.id, user.apelido);
+    if (!identityValid) {
+      lancesRejeitadosTotal.inc({
+        estrategia: BID_STRATEGY,
+        motivo: 'sessao_invalida',
+      });
+      stopTotalTimer({ estrategia: BID_STRATEGY, resultado: 'rejeitado' });
+      return res.status(401).json({
+        aceito: false,
+        erro: 'Sessão desatualizada ou usuário inexistente. Faça login novamente.',
+        motivo: 'sessão inválida',
+      });
+    }
 
     // Garante que o ConfirmChannel do RabbitMQ esta pronto antes de mutar o estado
     await ensureChannel();

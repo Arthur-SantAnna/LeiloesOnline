@@ -224,6 +224,23 @@ async function getAuctionHash(id) {
   return data && Object.keys(data).length > 0 ? data : null;
 }
 
+async function getCachedBidEvents(id) {
+  const rawMap = await redis.hgetall(`leilao:${id}:eventos`);
+  if (!rawMap) return [];
+  const events = [];
+  for (const [seqStr, jsonStr] of Object.entries(rawMap)) {
+    const seq = Number(seqStr);
+    if (!Number.isInteger(seq) || seq <= 0) continue;
+    try {
+      events.push(JSON.parse(jsonStr));
+    } catch (_err) {
+      // ignora entrada corrompida no cache
+    }
+  }
+  events.sort((a, b) => Number(a.sequencia) - Number(b.sequencia));
+  return events;
+}
+
 async function getAuctionHashesBatch(ids) {
   if (!ids || ids.length === 0) return new Map();
   const pipeline = redis.pipeline();
@@ -270,6 +287,7 @@ module.exports = {
   finalizeClosedAuctionInRedis,
   removeFromClosingZset,
   getAuctionHash,
+  getCachedBidEvents,
   getAuctionHashesBatch,
   getTrackedActiveCount,
   checkHealth,

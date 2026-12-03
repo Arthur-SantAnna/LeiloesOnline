@@ -11,6 +11,7 @@ const {
   finalizeClosedAuctionInRedis,
   removeFromClosingZset,
   getAuctionHash,
+  getCachedBidEvents,
   getAuctionHashesBatch,
   getTrackedActiveCount,
 } = require('./redis');
@@ -429,7 +430,7 @@ async function getAuctionById(id) {
     throw new HttpError(400, 'ID de leilao invalido.');
   }
 
-  const [auctionRes, bidsRes, serverTimeMs] = await Promise.all([
+  const [auctionRes, bidsRes, cachedBids, serverTimeMs] = await Promise.all([
     pool.query(
       `SELECT l.*,
               u.apelido AS vencedor_apelido,
@@ -458,6 +459,7 @@ async function getAuctionById(id) {
        ORDER BY b.sequencia ASC`,
       [auctionId]
     ),
+    getCachedBidEvents(auctionId).catch(() => []),
     getRedisTimeMs(),
   ]);
 
@@ -469,15 +471,38 @@ async function getAuctionById(id) {
   const redisHash = row.status === 'aberto' ? await getAuctionHash(auctionId) : null;
   const leilao = serializeAuctionRow(row, redisHash);
 
-  const lances = bidsRes.rows.map((b) => ({
-    id: b.id,
-    leilao_id: Number(b.leilao_id),
-    usuario_id: Number(b.usuario_id),
-    usuario_apelido: b.usuario_apelido,
-    valor: Number(b.valor),
-    sequencia: Number(b.sequencia),
-    aceito_em: new Date(b.aceito_em).toISOString(),
-  }));
+  // Mescla PostgreSQL (duravel) com cache Redis (eventos recentes em E2 ainda em persistencia)
+  const bidsBySeq = new Map();
+  for (const b of bidsRes.rows) {
+    const seq = Number(b.sequencia);
+    bidsBySeq.set(seq, {
+      id: b.id,
+      leilao_id: Number(b.leilao_id),
+      usuario_id: Number(b.usuario_id),
+      usuario_apelido: b.usuario_apelido,
+      valor: Number(b.valor),
+      sequencia: seq,
+      aceito_em: new Date(b.aceito_em).toISOString(),
+    });
+  }
+  for (const ev of cachedBids) {
+    const seq = Number(ev.sequencia);
+    if (!Number.isInteger(seq) || seq <= 0) continue;
+    if (!bidsBySeq.has(seq)) {
+      bidsBySeq.set(seq, {
+        id: ev.id || ev.lance_id,
+        leilao_id: auctionId,
+        usuario_id: Number(ev.usuario_id),
+        usuario_apelido: ev.apelido || ev.usuario_apelido || `Usuario #${ev.usuario_id}`,
+        valor: Number(ev.valor),
+        sequencia: seq,
+        aceito_em: ev.aceito_em,
+        prorrogado: Boolean(ev.prorrogado),
+      });
+    }
+  }
+
+  const lances = Array.from(bidsBySeq.values()).sort((a, b) => a.sequencia - b.sequencia);
 
   return {
     tempo_servidor: new Date(serverTimeMs).toISOString(),
