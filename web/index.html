@@ -3,12 +3,423 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Sistema distribuído de leilões online em tempo real com consistência de lances concorrentes e regra anti-sniping." />
   <title>Leilões Online em Tempo Real</title>
+  <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-  <main>
-    <h1>Leilões Online em Tempo Real</h1>
-    <p>Cliente web em construção (estrutura base da Fase 1).</p>
+  <a href="#conteudo-principal" class="skip-link visually-hidden">Pular para o conteúdo principal</a>
+
+  <!-- Regiões centralizadas para leitores de tela (accessibility guide) -->
+  <div id="sr-polite" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+  <div id="sr-assertive" class="visually-hidden" aria-live="assertive" aria-atomic="true"></div>
+
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand-group">
+        <a href="#/" class="brand-link" id="brand-home-link">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m14.5 12.5-8 8a2.12 2.12 0 1 1-3-3l8-8" />
+              <path d="m16 16 6-6" />
+              <path d="m8 8 6-6" />
+              <path d="m9 7 8 8" />
+              <path d="m21 11-8-8" />
+            </svg>
+          </span>
+          <span class="brand-text">
+            <strong>Leilões Online</strong>
+            <small>Tempo Real</small>
+          </span>
+        </a>
+      </div>
+
+      <nav class="topbar-actions" aria-label="Navegação da sessão">
+        <span id="ws-global-badge" class="status-pill status-pill--neutral" hidden>
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="ws-global-text">Desconectado</span>
+        </span>
+
+        <div id="user-session-bar" class="user-session" hidden>
+          <span class="user-chip">
+            <span class="user-avatar" id="user-avatar" aria-hidden="true">?</span>
+            <span class="user-name" id="user-apelido-label"></span>
+          </span>
+          <button type="button" id="btn-logout" class="btn btn-ghost btn-sm">
+            Trocar apelido
+          </button>
+        </div>
+      </nav>
+    </div>
+  </header>
+
+  <main id="conteudo-principal" class="container main-content" tabindex="-1">
+    <!-- ==================== VIEW 1: LOGIN (RF1) ==================== -->
+    <section id="view-login" class="view-section login-wrapper" hidden>
+      <div class="card login-card">
+        <div class="login-header">
+          <span class="badge badge-info">Demonstração Distribuída</span>
+          <h1 id="login-heading" tabindex="-1">Entrar no Leilão</h1>
+          <p class="muted">
+            Escolha um apelido para participar dos leilões em tempo real. Um token de acesso (JWT) será emitido automaticamente para sua sessão.
+          </p>
+        </div>
+
+        <form id="form-login" class="stack-md" aria-labelledby="login-heading" novalidate>
+          <div class="form-field">
+            <label for="input-apelido">Apelido <span aria-hidden="true">*</span></label>
+            <span id="apelido-hint" class="field-hint">Entre 2 e 100 caracteres (ex.: Maria, Joao_99).</span>
+            <input
+              type="text"
+              id="input-apelido"
+              name="apelido"
+              required
+              minlength="2"
+              maxlength="100"
+              autocomplete="username"
+              autocorrect="off"
+              autocapitalize="none"
+              spellcheck="false"
+              enterkeyhint="done"
+              placeholder="Digite seu apelido"
+              aria-describedby="apelido-hint apelido-error"
+            />
+            <p id="apelido-error" class="field-error" role="alert" hidden></p>
+          </div>
+
+          <button type="submit" id="btn-login-submit" class="btn btn-primary btn-block">
+            Entrar e ver leilões
+          </button>
+        </form>
+
+        <div class="login-footer-note">
+          <p class="muted small">
+            Dica: você pode abrir outra aba no mesmo navegador e entrar com um apelido diferente para testar lances concorrentes.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 2: LISTA DE LEILÕES (RF2, RF3) ==================== -->
+    <section id="view-list" class="view-section" hidden>
+      <div class="page-header">
+        <div>
+          <h1 id="list-heading" tabindex="-1">Leilões</h1>
+          <p class="muted">Acompanhe disputas ao vivo, dê lances e veja resultados encerrados.</p>
+        </div>
+        <div class="page-header-actions">
+          <button type="button" id="btn-refresh-list" class="btn btn-secondary">
+            Atualizar
+          </button>
+          <button type="button" id="btn-open-create-modal" class="btn btn-primary">
+            + Novo leilão
+          </button>
+        </div>
+      </div>
+
+      <div class="filter-bar" role="group" aria-label="Filtrar leilões por situação">
+        <button type="button" class="filter-chip" data-filter="todos" aria-pressed="true">
+          Todos <span class="chip-count" id="count-todos">0</span>
+        </button>
+        <button type="button" class="filter-chip" data-filter="aberto" aria-pressed="false">
+          Ativos <span class="chip-count" id="count-aberto">0</span>
+        </button>
+        <button type="button" class="filter-chip" data-filter="agendado" aria-pressed="false">
+          Agendados <span class="chip-count" id="count-agendado">0</span>
+        </button>
+        <button type="button" class="filter-chip" data-filter="encerrado" aria-pressed="false">
+          Encerrados <span class="chip-count" id="count-encerrado">0</span>
+        </button>
+      </div>
+
+      <div id="list-feedback" class="banner" role="status" hidden></div>
+
+      <div id="auctions-loading" class="loading-state" hidden>
+        <progress aria-label="Carregando leilões"></progress>
+        <p class="muted">Carregando leilões...</p>
+      </div>
+
+      <div id="auctions-empty" class="card empty-state" hidden>
+        <h2>Nenhum leilão encontrado</h2>
+        <p class="muted">Não há leilões cadastrados para o filtro selecionado.</p>
+        <button type="button" id="btn-empty-create" class="btn btn-primary">
+          Criar primeiro leilão
+        </button>
+      </div>
+
+      <ul id="auctions-grid" class="auctions-grid" role="list"></ul>
+    </section>
+
+    <!-- ==================== VIEW 3: LEILÃO AO VIVO (RF4, RF5, RF6) ==================== -->
+    <section id="view-auction" class="view-section" hidden>
+      <div class="auction-nav-bar">
+        <a href="#/" id="btn-back-to-list" class="btn btn-ghost btn-sm">
+          &larr; Voltar aos leilões
+        </a>
+        <div class="auction-meta-pills">
+          <span id="auction-status-badge" class="badge">Carregando...</span>
+          <span id="auction-replica-pill" class="replica-pill" hidden></span>
+        </div>
+      </div>
+
+      <div id="auction-loading" class="loading-state" hidden>
+        <progress aria-label="Carregando leilão"></progress>
+        <p class="muted">Carregando detalhes do leilão...</p>
+      </div>
+
+      <div id="auction-error-box" class="banner banner--error" role="alert" hidden></div>
+
+      <div id="auction-content" class="auction-layout" hidden>
+        <!-- Coluna principal: resumo, cronômetro e painel de lances -->
+        <div class="auction-main-col stack-lg">
+          <article class="card auction-hero">
+            <div class="auction-hero-top">
+              <div>
+                <p class="eyebrow" id="auction-id-label">Leilão #</p>
+                <h1 id="auction-title" tabindex="-1"></h1>
+              </div>
+              <div id="countdown-card" class="countdown-box" aria-label="Tempo restante do leilão">
+                <span class="countdown-label" id="countdown-label">Tempo restante</span>
+                <span class="countdown-value tabular-nums" id="countdown-value">--:--</span>
+                <span class="countdown-sub" id="countdown-sub"></span>
+              </div>
+            </div>
+
+            <!-- Banner de soft close -->
+            <div id="soft-close-banner" class="banner banner--warning" role="status" hidden>
+              <strong>Prorrogação anti-sniping ativa!</strong>
+              <span id="soft-close-text"></span>
+            </div>
+
+            <!-- Banner de leilão encerrado (RF6) -->
+            <div id="closed-winner-banner" class="winner-banner" role="status" hidden>
+              <div class="winner-banner-icon" aria-hidden="true">&#127942;</div>
+              <div>
+                <h2 id="winner-banner-title">Leilão encerrado</h2>
+                <p id="winner-banner-desc"></p>
+              </div>
+            </div>
+
+            <!-- KPIs do leilão -->
+            <dl class="kpi-grid">
+              <div class="kpi-item kpi-item--highlight">
+                <dt id="kpi-current-label">Maior lance atual</dt>
+                <dd class="kpi-value tabular-nums" id="kpi-highest-bid">R$ 0,00</dd>
+              </div>
+              <div class="kpi-item">
+                <dt id="kpi-leader-label">Líder atual</dt>
+                <dd class="kpi-value kpi-value--text" id="kpi-leader">Sem lances ainda</dd>
+              </div>
+              <div class="kpi-item">
+                <dt>Incremento mínimo</dt>
+                <dd class="kpi-value tabular-nums" id="kpi-increment">R$ 0,00</dd>
+              </div>
+              <div class="kpi-item">
+                <dt>Lances aceitos</dt>
+                <dd class="kpi-value tabular-nums" id="kpi-bid-count">0</dd>
+              </div>
+            </dl>
+
+            <!-- Botão para abrir leilão agendado diretamente da página -->
+            <div id="scheduled-action-box" class="scheduled-box" hidden>
+              <p class="muted">Este leilão está agendado e ainda não foi aberto para lances.</p>
+              <button type="button" id="btn-open-scheduled-auction" class="btn btn-primary">
+                Abrir leilão agora
+              </button>
+            </div>
+          </article>
+
+          <!-- Painel de envio de lance (RF4) -->
+          <section id="bid-panel" class="card bid-panel" aria-labelledby="bid-panel-heading">
+            <div class="panel-header">
+              <h2 id="bid-panel-heading">Dar um lance</h2>
+              <span class="muted small">Próximo mínimo: <strong id="next-min-label" class="tabular-nums">R$ 0,00</strong></span>
+            </div>
+
+            <!-- Feedback imediato de aceite ou rejeição -->
+            <div id="bid-feedback" class="banner" role="status" hidden></div>
+
+            <!-- Botões rápidos de lance -->
+            <div class="quick-bids" role="group" aria-label="Opções rápidas de lance">
+              <button type="button" id="btn-quick-1x" class="btn btn-primary quick-bid-btn">
+                <span class="quick-bid-tag">+1&times; mínimo</span>
+                <strong class="tabular-nums" id="quick-1x-val">R$ 0,00</strong>
+              </button>
+              <button type="button" id="btn-quick-2x" class="btn btn-secondary quick-bid-btn">
+                <span class="quick-bid-tag">+2&times; incremento</span>
+                <strong class="tabular-nums" id="quick-2x-val">R$ 0,00</strong>
+              </button>
+              <button type="button" id="btn-quick-5x" class="btn btn-secondary quick-bid-btn">
+                <span class="quick-bid-tag">+5&times; incremento</span>
+                <strong class="tabular-nums" id="quick-5x-val">R$ 0,00</strong>
+              </button>
+            </div>
+
+            <!-- Lance customizado -->
+            <form id="form-custom-bid" class="custom-bid-form" aria-labelledby="bid-panel-heading" novalidate>
+              <div class="form-field custom-bid-field">
+                <label for="input-custom-bid">Valor personalizado (R$)</label>
+                <span id="custom-bid-hint" class="field-hint">Informe um valor igual ou superior ao próximo mínimo (ex.: 150,00).</span>
+                <div class="input-with-button">
+                  <input
+                    type="text"
+                    id="input-custom-bid"
+                    name="amount"
+                    inputmode="decimal"
+                    autocomplete="off"
+                    enterkeyhint="send"
+                    placeholder="0,00"
+                    aria-describedby="custom-bid-hint custom-bid-error"
+                  />
+                  <button type="submit" id="btn-custom-bid-submit" class="btn btn-primary">
+                    Enviar lance
+                  </button>
+                </div>
+                <p id="custom-bid-error" class="field-error" role="alert" hidden></p>
+              </div>
+            </form>
+
+            <p class="muted small soft-close-rule-note">
+              Regra de <strong>soft close</strong>: qualquer lance aceito nos últimos 30 segundos redefine o cronômetro para 30s (até o limite de 5 minutos além do encerramento original).
+            </p>
+          </section>
+        </div>
+
+        <!-- Coluna lateral: histórico ordenado por número de sequência (RF5, Invariante v) -->
+        <aside class="auction-history-col">
+          <div class="card history-card">
+            <div class="panel-header">
+              <h2>Histórico de lances</h2>
+              <span class="badge badge-neutral tabular-nums" id="history-seq-badge">Seq. #0</span>
+            </div>
+
+            <div id="history-empty" class="empty-history">
+              <p class="muted">Nenhum lance registrado ainda. Seja o primeiro a dar um lance!</p>
+            </div>
+
+            <div id="history-table-wrap" class="table-wrap" hidden>
+              <table class="bid-table">
+                <caption class="visually-hidden">Histórico de lances aceitos ordenados por número de sequência</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">#Seq</th>
+                    <th scope="col">Participante</th>
+                    <th scope="col">Valor</th>
+                    <th scope="col">Horário</th>
+                  </tr>
+                </thead>
+                <tbody id="history-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
   </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>Sistema Distribuído de Leilões Online em Tempo Real &middot; SENAI CIMATEC 2026.2</p>
+      <p class="muted small">Conexão via WebSocket exclusivo &middot; Consistência garantida sob concorrência</p>
+    </div>
+  </footer>
+
+  <!-- ==================== MODAL: CRIAR LEILÃO (RF2) ==================== -->
+  <!-- Nativo <dialog> sem role="dialog" / aria-modal redundantes (modern-web-guidance dialog) -->
+  <dialog id="modal-create-auction" class="modal-dialog" closedby="any" aria-labelledby="create-modal-title">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h1 id="create-modal-title">Criar novo leilão</h1>
+        <form method="dialog">
+          <button type="submit" value="cancel" class="btn-icon" aria-label="Fechar janela">
+            &times;
+          </button>
+        </form>
+      </div>
+
+      <form id="form-create-auction" class="stack-md" novalidate>
+        <div id="create-form-error" class="banner banner--error" role="alert" hidden></div>
+
+        <div class="form-field">
+          <label for="create-descricao">Descrição do item <span aria-hidden="true">*</span></label>
+          <input
+            type="text"
+            id="create-descricao"
+            name="descricao"
+            required
+            minlength="2"
+            maxlength="200"
+            autofocus
+            placeholder="Ex.: Console PlayStation 5 + 2 Controles"
+          />
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-field">
+            <label for="create-preco">Preço inicial (R$) <span aria-hidden="true">*</span></label>
+            <input
+              type="text"
+              id="create-preco"
+              name="preco_inicial"
+              inputmode="decimal"
+              required
+              placeholder="100,00"
+              value="100,00"
+            />
+          </div>
+
+          <div class="form-field">
+            <label for="create-incremento">Incremento mínimo (R$) <span aria-hidden="true">*</span></label>
+            <input
+              type="text"
+              id="create-incremento"
+              name="incremento_minimo"
+              inputmode="decimal"
+              required
+              placeholder="10,00"
+              value="10,00"
+            />
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label for="create-duracao">Duração (segundos) <span aria-hidden="true">*</span></label>
+          <span id="create-duracao-hint" class="field-hint">Tempo inicial antes de eventuais prorrogações de soft close.</span>
+          <input
+            type="text"
+            id="create-duracao"
+            name="duracao_segundos"
+            inputmode="numeric"
+            required
+            value="120"
+            aria-describedby="create-duracao-hint"
+          />
+          <div class="preset-row" role="group" aria-label="Durações sugeridas">
+            <button type="button" class="btn btn-ghost btn-xs duration-preset" data-seconds="45">45s (rápido)</button>
+            <button type="button" class="btn btn-ghost btn-xs duration-preset" data-seconds="90">90s</button>
+            <button type="button" class="btn btn-ghost btn-xs duration-preset" data-seconds="180">3 min</button>
+            <button type="button" class="btn btn-ghost btn-xs duration-preset" data-seconds="300">5 min</button>
+          </div>
+        </div>
+
+        <div class="checkbox-field">
+          <input type="checkbox" id="create-abrir-agora" name="abrir_imediatamente" checked />
+          <label for="create-abrir-agora">Abrir imediatamente para lances</label>
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" id="btn-cancel-create" class="btn btn-secondary">Cancelar</button>
+          <button type="submit" id="btn-submit-create" class="btn btn-primary">Criar leilão</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- Toast stack (notificações não intrusivas) -->
+  <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="false"></div>
+
+  <!-- Cliente Socket.IO servido pelo notification-service via proxy NGINX -->
+  <script src="/socket.io/socket.io.js"></script>
+  <script type="module" src="/app.js"></script>
 </body>
 </html>
