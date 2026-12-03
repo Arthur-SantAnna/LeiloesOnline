@@ -8,25 +8,36 @@ scrape_configs:
       - targets: ['localhost:9090']
 
   - job_name: 'auth-service'
-    static_configs:
-      - targets: ['auth-service:3001']
+    dns_sd_configs:
+      - names: ['auth-service']
+        type: 'A'
+        port: 3001
+        refresh_interval: 5s
 
   - job_name: 'auction-service'
-    static_configs:
-      - targets: ['auction-service:3002']
+    dns_sd_configs:
+      - names: ['auction-service']
+        type: 'A'
+        port: 3002
+        refresh_interval: 5s
 
   - job_name: 'bid-service'
     dns_sd_configs:
       - names: ['bid-service']
         type: 'A'
         port: 3003
+        refresh_interval: 5s
 
   - job_name: 'notification-service'
     dns_sd_configs:
       - names: ['notification-service']
         type: 'A'
         port: 3004
+        refresh_interval: 5s
 
   - job_name: 'persistence-worker'
-    static_configs:
-      - targets: ['persistence-worker:3005']
+    dns_sd_configs:
+      - names: ['persistence-worker']
+        type: 'A'
+        port: 3005
+        refresh_interval: 5s

@@ -35,6 +35,7 @@ services:
   auth-service:
     build:
       context: ./services/auth-service
+    init: true
     restart: unless-stopped
     environment:
       NODE_ENV: ${NODE_ENV:-production}
@@ -60,6 +61,7 @@ services:
   auction-service:
     build:
       context: ./services/auction-service
+    init: true
     restart: unless-stopped
     environment:
       NODE_ENV: ${NODE_ENV:-production}
@@ -92,6 +94,7 @@ services:
   bid-service:
     build:
       context: ./services/bid-service
+    init: true
     restart: unless-stopped
     environment:
       NODE_ENV: ${NODE_ENV:-production}
@@ -127,6 +130,7 @@ services:
   notification-service:
     build:
       context: ./services/notification-service
+    init: true
     restart: unless-stopped
     environment:
       NODE_ENV: ${NODE_ENV:-production}
@@ -158,6 +162,7 @@ services:
   persistence-worker:
     build:
       context: ./services/persistence-worker
+    init: true
     restart: unless-stopped
     environment:
       NODE_ENV: ${NODE_ENV:-production}
@@ -274,6 +279,11 @@ services:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
       GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: "Viewer"
+      GF_SERVER_ROOT_URL: "%(protocol)s://%(domain)s:%(http_port)s/grafana/"
+      GF_SERVER_SERVE_FROM_SUB_PATH: "true"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: "/etc/grafana/provisioning/dashboards/leiloes-online.json"
     volumes:
       - grafana_data:/var/lib/grafana
       - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
@@ -283,7 +293,7 @@ services:
       prometheus:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:3000/api/health"]
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:3000/grafana/api/health"]
       interval: 10s
       timeout: 5s
       retries: 5
