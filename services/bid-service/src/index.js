@@ -1,6 +1,7 @@
 'use strict';
 
 const crypto = require('node:crypto');
+const os = require('node:os');
 const express = require('express');
 const logger = require('./logger');
 const {
@@ -33,9 +34,12 @@ const {
 const PORT = Number(process.env.PORT || 3003);
 const BID_STRATEGY = resolveConfiguredStrategy();
 
+const REPLICA_ID = process.env.HOSTNAME || os.hostname();
+
 register.setDefaultLabels({
   service: logger.SERVICE_NAME,
   strategy: BID_STRATEGY,
+  replica: REPLICA_ID,
 });
 
 const app = express();
@@ -380,7 +384,14 @@ for (const sig of ['SIGINT', 'SIGTERM']) {
   });
 }
 
-start().catch((err) => {
-  logger.error('Falha fatal ao iniciar bid-service', { err });
-  process.exit(1);
-});
+if (require.main === module) {
+  start().catch((err) => {
+    logger.error('Falha fatal ao iniciar bid-service', { err });
+    process.exit(1);
+  });
+}
+
+module.exports = {
+  app,
+  parseBidPayload,
+};

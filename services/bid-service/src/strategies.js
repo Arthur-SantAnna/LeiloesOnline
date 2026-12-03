@@ -420,6 +420,9 @@ async function executeBidStrategy(strategyName, params) {
 module.exports = {
   SOFT_CLOSE_WINDOW_SECONDS,
   SOFT_CLOSE_MAX_EXTENSION_SECONDS,
+  SOFT_CLOSE_WINDOW_MS,
+  SOFT_CLOSE_MAX_EXTENSION_MS,
+  computeSoftClose,
   resolveConfiguredStrategy,
   executeBidStrategy,
 };

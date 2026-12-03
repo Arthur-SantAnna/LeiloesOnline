@@ -252,6 +252,7 @@ async function closePool() {
 module.exports = {
   pool,
   UnrecoverableMessageError,
+  validateBidEvent,
   persistAcceptedBid,
   persistClosedAuction,
   checkHealth,

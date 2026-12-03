@@ -821,6 +821,8 @@ async function reconcileOpenAuctions() {
 
 module.exports = {
   HttpError,
+  serializeAuctionRow,
+  validateEndInput,
   createAuction,
   openAuction,
   listAuctions,
