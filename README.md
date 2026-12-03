@@ -104,7 +104,23 @@ Apenas o **NGINX** expõe porta no host (`http://localhost:80`). Para verificar 
 docker compose ps
 ```
 
-### 3. Expor para demonstração ao vivo (Cloudflare Tunnel)
+### 3. Preparar leilões de demonstração (Seed / Reset)
+
+Antes da apresentação ao vivo (ou sempre que quiser limpar lances anteriores), execute o script de seed para zerar o estado residual no PostgreSQL e no Redis e recriar os leilões padrão de demonstração:
+
+```bash
+./scripts/seed.sh
+```
+
+As durações podem ser ajustadas por parâmetros ou variáveis de ambiente conforme o tempo disponível da demonstração:
+
+```bash
+./scripts/seed.sh --short 60 --medium 180 --long 300 --scheduled 240
+```
+
+Depois, acesse o cliente web em `http://localhost:80`.
+
+### 4. Expor para demonstração ao vivo (Cloudflare Tunnel)
 
 ```bash
 cloudflared tunnel --url http://localhost:80
@@ -112,7 +128,7 @@ cloudflared tunnel --url http://localhost:80
 
 O comando gera uma URL pública `https://*.trycloudflare.com` para acesso pelos participantes via navegador ou celular.
 
-### 4. Parar os contêineres
+### 5. Parar os contêineres
 
 ```bash
 docker compose down
