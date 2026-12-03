@@ -157,3 +157,8 @@ vite.config.ts.timestamp-*
 .nx/migrate-runs
 
 graphify-out/
+
+# Resultados brutos de testes (manter apenas sumarios e latest)
+results/k6/raw/
+results/concurrency/concurrency-*.json
+results/fault/fault-injection-2*.json
