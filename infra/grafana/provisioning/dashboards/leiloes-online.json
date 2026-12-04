@@ -283,7 +283,7 @@
         "colorMode": "background",
         "graphMode": "none",
         "justifyMode": "center",
-        "orientation": "horizontal",
+        "orientation": "vertical",
         "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
         "textMode": "value_and_name"
       },
@@ -291,6 +291,7 @@
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "expr": "up{job=~\"auth-service|auction-service|bid-service|notification-service|persistence-worker\"}",
+          "instant": true,
           "legendFormat": "{{job}} ({{instance}})",
           "refId": "A"
         }
