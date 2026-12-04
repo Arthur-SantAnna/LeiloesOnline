@@ -145,7 +145,7 @@ Save raw results (CSV/JSON) and Grafana screenshots: the article needs screensho
 - [x] Prometheus metrics + Grafana dashboard
 - [x] Seed/reset script
 - [x] Tests: Jest, invariant verifier, k6 scenarios, fault injection
-- [ ] Results collected + screenshots
+- [x] Results collected + screenshots
 - [ ] Article sections 3 and 4 + updated abstract
 - [ ] Demo rehearsal with the tunnel and several phones
 
