@@ -1,0 +1,48 @@
+==> Preparando stack para Fault Injection (BID_STRATEGY=redis, bid-service=3, notification-service=2)...
+ Container leiloesonline-bid-service-2 Recreate 
+ Container leiloesonline-bid-service-1 Recreate 
+ Container leiloesonline-bid-service-3 Recreate 
+ Container leiloesonline-notification-service-1 Recreate 
+ Container leiloesonline-notification-service-2 Recreate 
+ Container leiloesonline-bid-service-1 Recreated 
+ Container leiloesonline-bid-service-3 Recreated 
+ Container leiloesonline-notification-service-1 Recreated 
+ Container leiloesonline-bid-service-2 Recreated 
+ Container leiloesonline-notification-service-2 Recreated 
+ Container leiloesonline-bid-service-1 Starting 
+ Container leiloesonline-notification-service-1 Starting 
+ Container leiloesonline-bid-service-1 Started 
+ Container leiloesonline-bid-service-2 Starting 
+ Container leiloesonline-notification-service-1 Started 
+ Container leiloesonline-notification-service-2 Starting 
+ Container leiloesonline-bid-service-2 Started 
+ Container leiloesonline-bid-service-3 Starting 
+ Container leiloesonline-notification-service-2 Started 
+ Container leiloesonline-bid-service-3 Started 
+ Container leiloesonline-nginx-1 Restarting 
+ Container leiloesonline-nginx-1 Started 
+===================================================================
+Teste de Tolerância a Falhas (docker kill + crash SIGKILL sob carga)
+===================================================================
+==> Réplicas ativas: bid-service=3 (leiloesonline-bid-service-1, leiloesonline-bid-service-2, leiloesonline-bid-service-3) | notification-service=2 (leiloesonline-notification-service-1, leiloesonline-notification-service-2)
+==> Distribuição inicial de conexões WebSocket: { '506955aa62e0': 4, a1ac587b1839: 4 }
+==> Iniciando carga contínua de lances (16 participantes concorrentes)...
+==> [FAULT 1] Executando docker kill em leiloesonline-bid-service-1 (hostname=4632672a31ed)...
+==> [FAULT 2] Simulando falha abrupta de processo (SIGKILL) em leiloesonline-bid-service-2 e leiloesonline-notification-service-1...
+==> Carga encerrada: 517 lances aceitos (antes=122, durante_falhas=191, apos=204).
+==> Verificando reinício automático pela política do Docker Compose...
+  [OK] Política restart: unless-stopped restaurou: leiloesonline-bid-service-2 (restarts=1, health=healthy) e leiloesonline-notification-service-1 (restarts=1, health=healthy)
+
+===================================================================
+Verificações de Tolerância a Falhas:
+  [OK] dockerKillReplicaStoppedAndRerouted
+  [OK] websocketReconnectedAfterKill
+  [OK] websocketZeroMissingEvents
+  [OK] composeAutoRestartedBidReplica
+  [OK] composeAutoRestartedNotifReplica
+  [OK] zeroAcceptedBidsLost
+  [OK] zeroInvariantViolations
+  Relatório salvo em: results/fault/fault-injection-latest.json
+===================================================================
+ Container leiloesonline-nginx-1 Restarting 
+ Container leiloesonline-nginx-1 Started 

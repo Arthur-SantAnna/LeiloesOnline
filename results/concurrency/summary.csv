@@ -1,4 +1,4 @@
 strategy,total_violations,inv_i,inv_ii,inv_iii,inv_iv,inv_v,inv_vi,wave1_same_value_accepted,burst_accepted,burst_p50_ms,burst_p95_ms,burst_p99_ms,bots_accepted,bots_extension_s
-redis,0,0,0,0,0,0,0,1,13,34.91,71.91,79.57,384,300
-postgres,0,0,0,0,0,0,0,1,15,73.02,182.37,189.41,384,300
-naive,888,99,0,241,0,548,0,2,134,77.81,128.86,154.07,415,300
+redis,0,0,0,0,0,0,0,1,17,42.06,103.07,108.7,395,300
+postgres,0,0,0,0,0,0,0,1,15,79.95,202.61,209.7,362,300
+naive,846,96,0,225,0,525,0,3,110,69.57,109.85,127.26,414,300

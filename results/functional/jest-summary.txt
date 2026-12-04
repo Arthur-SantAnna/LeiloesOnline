@@ -1,0 +1,33 @@
+
+> leiloes-online-tests@1.0.0 test
+> jest --runInBand
+
+PASS tests/functional/integration.flow.test.js (5.606 s)
+  Integração — Fluxo Completo e Regras de Negócio nos Microsserviços
+    ✓ 1. Autenticação JWT e ciclo agendado -> aberto impedem lances antes da abertura (83 ms)
+    ✓ 2. Incremento mínimo estrito — Invariante (i) (43 ms)
+    ✓ 3. Fluxo completo entre serviços: HTTP -> RabbitMQ -> WebSocket + Replay -> PostgreSQL (157 ms)
+    ✓ 4. Soft Close redefine o prazo restante para 30s sem somar cumulativamente (640 ms)
+    ✓ 5. Teto máximo de 5 minutos (fim_original + 300s) e encerramento automático + rejeição pós-fim (Invariantes ii e vi) (4476 ms)
+    ✓ 6. Observabilidade: Grafana e Prometheus respondem e coletam métricas das réplicas (22 ms)
+
+{"timestamp":"2026-12-04T02:30:38.806Z","level":"warn","service":"bid-service","msg":"ATENCAO: BID_STRATEGY=naive ativada APENAS para testes comparativos de condicao de corrida. NUNCA utilize em demonstracao ou producao."}
+PASS tests/functional/unit.rules.test.js
+  Unidade — Regra de Soft Close e Teto Máximo de 5 Minutos (Invariante vi)
+    ✓ não prorroga quando faltam 30s ou mais para o encerramento
+    ✓ redefine o tempo restante para exatamente 30s (sem somar 30s cumulativamente) (1 ms)
+    ✓ respeita rigorosamente o teto máximo de 5 minutos além de fim_original
+  Unidade — Configuração de Estratégia e Validação de Lances (bid-service)
+    ✓ resolveConfiguredStrategy usa "redis" por padrão e rejeita estratégias inválidas (6 ms)
+    ✓ parseBidPayload valida auction_id/leilao_id e amount/valor com até 2 casas decimais
+    ✓ createUserRateLimiter limita rajadas por usuário e preserva usuários independentes (1 ms)
+  Unidade — Cálculo de Incremento Mínimo e Serialização (auction-service / persistence-worker)
+    ✓ serializeAuctionRow calcula proximo_lance_minimo (Invariante i) e mescla estado quente do Redis
+    ✓ validateEndInput aceita duracao_segundos válida e rejeita valores negativos (6 ms)
+    ✓ validateBidEvent valida UUID e campos obrigatórios para persistência idempotente (1 ms)
+
+Test Suites: 2 passed, 2 total
+Tests:       15 passed, 15 total
+Snapshots:   0 total
+Time:        5.834 s, estimated 6 s
+Ran all test suites.

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-03T23:06:50.694Z",
+  "generatedAt": "2026-12-04T02:32:00.456Z",
   "results": [
     {
       "strategy": "redis",
@@ -11,11 +11,11 @@
       "inv_v": 0,
       "inv_vi": 0,
       "wave1_same_value_accepted": 1,
-      "burst_accepted": 13,
-      "burst_p50_ms": 34.91,
-      "burst_p95_ms": 71.91,
-      "burst_p99_ms": 79.57,
-      "bots_accepted": 384,
+      "burst_accepted": 17,
+      "burst_p50_ms": 42.06,
+      "burst_p95_ms": 103.07,
+      "burst_p99_ms": 108.7,
+      "bots_accepted": 395,
       "bots_extension_s": 300
     },
     {
@@ -29,27 +29,27 @@
       "inv_vi": 0,
       "wave1_same_value_accepted": 1,
       "burst_accepted": 15,
-      "burst_p50_ms": 73.02,
-      "burst_p95_ms": 182.37,
-      "burst_p99_ms": 189.41,
-      "bots_accepted": 384,
+      "burst_p50_ms": 79.95,
+      "burst_p95_ms": 202.61,
+      "burst_p99_ms": 209.7,
+      "bots_accepted": 362,
       "bots_extension_s": 300
     },
     {
       "strategy": "naive",
-      "total_violations": 888,
-      "inv_i": 99,
+      "total_violations": 846,
+      "inv_i": 96,
       "inv_ii": 0,
-      "inv_iii": 241,
+      "inv_iii": 225,
       "inv_iv": 0,
-      "inv_v": 548,
+      "inv_v": 525,
       "inv_vi": 0,
-      "wave1_same_value_accepted": 2,
-      "burst_accepted": 134,
-      "burst_p50_ms": 77.81,
-      "burst_p95_ms": 128.86,
-      "burst_p99_ms": 154.07,
-      "bots_accepted": 415,
+      "wave1_same_value_accepted": 3,
+      "burst_accepted": 110,
+      "burst_p50_ms": 69.57,
+      "burst_p95_ms": 109.85,
+      "burst_p99_ms": 127.26,
+      "bots_accepted": 414,
       "bots_extension_s": 300
     }
   ]

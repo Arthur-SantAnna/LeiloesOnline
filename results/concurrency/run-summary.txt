@@ -1,0 +1,217 @@
+ Container leiloesonline-persistence-worker-1 Running 
+ Container leiloesonline-notification-service-1 Running 
+ Container leiloesonline-notification-service-2 Running 
+ Container leiloesonline-postgres-1 Running 
+ Container leiloesonline-prometheus-1 Running 
+ Container leiloesonline-nginx-1 Running 
+ Container leiloesonline-rabbitmq-1 Running 
+ Container leiloesonline-redis-1 Running 
+ Container leiloesonline-auth-service-1 Running 
+ Container leiloesonline-bid-service-1 Running 
+ Container leiloesonline-bid-service-2 Running 
+ Container leiloesonline-bid-service-3 Running 
+ Container leiloesonline-auction-service-1 Running 
+ Container leiloesonline-grafana-1 Running 
+ Container leiloesonline-postgres-1 Waiting 
+ Container leiloesonline-prometheus-1 Waiting 
+ Container leiloesonline-rabbitmq-1 Waiting 
+ Container leiloesonline-redis-1 Waiting 
+ Container leiloesonline-redis-1 Healthy 
+ Container leiloesonline-prometheus-1 Healthy 
+ Container leiloesonline-postgres-1 Healthy 
+ Container leiloesonline-rabbitmq-1 Healthy 
+ Container leiloesonline-auth-service-1 Waiting 
+ Container leiloesonline-auction-service-1 Waiting 
+ Container leiloesonline-notification-service-1 Waiting 
+ Container leiloesonline-notification-service-2 Waiting 
+ Container leiloesonline-bid-service-1 Waiting 
+ Container leiloesonline-bid-service-2 Waiting 
+ Container leiloesonline-bid-service-3 Waiting 
+ Container leiloesonline-auth-service-1 Healthy 
+ Container leiloesonline-auction-service-1 Healthy 
+ Container leiloesonline-notification-service-1 Healthy 
+ Container leiloesonline-notification-service-2 Healthy 
+ Container leiloesonline-bid-service-1 Healthy 
+ Container leiloesonline-bid-service-2 Healthy 
+ Container leiloesonline-bid-service-3 Healthy 
+
+===================================================================
+==> Aplicando BID_STRATEGY=redis (bid-service x3, notification-service x2)...
+===================================================================
+ Container leiloesonline-bid-service-1 Recreate 
+ Container leiloesonline-bid-service-2 Recreate 
+ Container leiloesonline-bid-service-3 Recreate 
+ Container leiloesonline-bid-service-2 Recreated 
+ Container leiloesonline-bid-service-1 Recreated 
+ Container leiloesonline-bid-service-3 Recreated 
+ Container leiloesonline-bid-service-1 Starting 
+ Container leiloesonline-bid-service-1 Started 
+ Container leiloesonline-bid-service-2 Starting 
+ Container leiloesonline-bid-service-2 Started 
+ Container leiloesonline-bid-service-3 Starting 
+ Container leiloesonline-bid-service-3 Started 
+==> Aguardando healthchecks das réplicas do bid-service...
+ Container leiloesonline-nginx-1 Restarting 
+ Container leiloesonline-nginx-1 Started 
+===================================================================
+Verificador de Corretude sob Concorrência (estratégia=redis)
+===================================================================
+==> Autenticando pool de 200 participantes virtuais...
+
+==> [Cenário A] Rajadas simultâneas de 300 lances (valores iguais + sniping)...
+  - Onda 1 (100 lances simultâneos de R$ 110,00): 1 aceito(s)
+  - Onda 2 (100 lances concorrentes sobrepostos): 6 aceito(s)
+  - Onda 3 (100 lances simultâneos de sniping a <10s do fim): 10 aceito(s)
+  -> Resultado Cenário A: 17/300 aceitos | Violações = 0
+
+==> [Cenário B] Bots cobrindo lances continuamente até o teto de 5 min (janela acelerada preservando fim_original + 300s (~16s))...
+  -> Resultado Cenário B: 395/461 lances aceitos | Prorrogações=1 | Lances no teto=394 | Extensão final=300s | Violações=0
+
+===================================================================
+Resumo Final [redis]:
+  - Total de violações de invariantes: 0
+  - Invariantes Cenário A: {"i":0,"ii":0,"iii":0,"iv":0,"v":0,"vi":0}
+  - Invariantes Cenário B: {"i":0,"ii":0,"iii":0,"iv":0,"v":0,"vi":0}
+  - Relatório salvo em: results/concurrency/concurrency-redis-2026-12-04T02-31-06-518Z.json
+===================================================================
+SUCESSO: 0 violações de invariantes confirmadas!
+
+===================================================================
+==> Aplicando BID_STRATEGY=postgres (bid-service x3, notification-service x2)...
+===================================================================
+ Container leiloesonline-bid-service-3 Recreate 
+ Container leiloesonline-bid-service-1 Recreate 
+ Container leiloesonline-bid-service-2 Recreate 
+ Container leiloesonline-bid-service-1 Recreated 
+ Container leiloesonline-bid-service-2 Recreated 
+ Container leiloesonline-bid-service-3 Recreated 
+ Container leiloesonline-bid-service-1 Starting 
+ Container leiloesonline-bid-service-1 Started 
+ Container leiloesonline-bid-service-2 Starting 
+ Container leiloesonline-bid-service-2 Started 
+ Container leiloesonline-bid-service-3 Starting 
+ Container leiloesonline-bid-service-3 Started 
+==> Aguardando healthchecks das réplicas do bid-service...
+ Container leiloesonline-nginx-1 Restarting 
+ Container leiloesonline-nginx-1 Started 
+===================================================================
+Verificador de Corretude sob Concorrência (estratégia=postgres)
+===================================================================
+==> Autenticando pool de 200 participantes virtuais...
+
+==> [Cenário A] Rajadas simultâneas de 300 lances (valores iguais + sniping)...
+  - Onda 1 (100 lances simultâneos de R$ 110,00): 1 aceito(s)
+  - Onda 2 (100 lances concorrentes sobrepostos): 7 aceito(s)
+  - Onda 3 (100 lances simultâneos de sniping a <10s do fim): 7 aceito(s)
+  -> Resultado Cenário A: 15/300 aceitos | Violações = 0
+
+==> [Cenário B] Bots cobrindo lances continuamente até o teto de 5 min (janela acelerada preservando fim_original + 300s (~16s))...
+  -> Resultado Cenário B: 362/460 lances aceitos | Prorrogações=1 | Lances no teto=361 | Extensão final=300s | Violações=0
+
+===================================================================
+Resumo Final [postgres]:
+  - Total de violações de invariantes: 0
+  - Invariantes Cenário A: {"i":0,"ii":0,"iii":0,"iv":0,"v":0,"vi":0}
+  - Invariantes Cenário B: {"i":0,"ii":0,"iii":0,"iv":0,"v":0,"vi":0}
+  - Relatório salvo em: results/concurrency/concurrency-postgres-2026-12-04T02-31-33-461Z.json
+===================================================================
+SUCESSO: 0 violações de invariantes confirmadas!
+
+===================================================================
+==> Aplicando BID_STRATEGY=naive (bid-service x3, notification-service x2)...
+===================================================================
+ Container leiloesonline-bid-service-3 Recreate 
+ Container leiloesonline-bid-service-1 Recreate 
+ Container leiloesonline-bid-service-2 Recreate 
+ Container leiloesonline-bid-service-3 Recreated 
+ Container leiloesonline-bid-service-2 Recreated 
+ Container leiloesonline-bid-service-1 Recreated 
+ Container leiloesonline-bid-service-1 Starting 
+ Container leiloesonline-bid-service-1 Started 
+ Container leiloesonline-bid-service-2 Starting 
+ Container leiloesonline-bid-service-2 Started 
+ Container leiloesonline-bid-service-3 Starting 
+ Container leiloesonline-bid-service-3 Started 
+==> Aguardando healthchecks das réplicas do bid-service...
+ Container leiloesonline-nginx-1 Restarting 
+ Container leiloesonline-nginx-1 Started 
+===================================================================
+Verificador de Corretude sob Concorrência (estratégia=naive)
+===================================================================
+==> Autenticando pool de 200 participantes virtuais...
+
+==> [Cenário A] Rajadas simultâneas de 300 lances (valores iguais + sniping)...
+  - Onda 1 (100 lances simultâneos de R$ 110,00): 3 aceito(s)
+  - Onda 2 (100 lances concorrentes sobrepostos): 55 aceito(s)
+  - Onda 3 (100 lances simultâneos de sniping a <10s do fim): 52 aceito(s)
+  -> Resultado Cenário A: 110/300 aceitos | Violações = 321
+
+==> [Cenário B] Bots cobrindo lances continuamente até o teto de 5 min (janela acelerada preservando fim_original + 300s (~16s))...
+  -> Resultado Cenário B: 414/459 lances aceitos | Prorrogações=5 | Lances no teto=409 | Extensão final=300s | Violações=525
+
+===================================================================
+Resumo Final [naive]:
+  - Total de violações de invariantes: 846
+  - Invariantes Cenário A: {"i":57,"ii":0,"iii":153,"iv":0,"v":111,"vi":0}
+  - Invariantes Cenário B: {"i":39,"ii":0,"iii":72,"iv":0,"v":414,"vi":0}
+  - Relatório salvo em: results/concurrency/concurrency-naive-2026-12-04T02-32-00-393Z.json
+===================================================================
+SUCESSO: 846 violação(ões) detectada(s) conforme esperado na estratégia ingênua.
+
+==> Resumo comparativo salvo em results/concurrency/summary.csv e summary.json
+┌─────────┬────────────┬──────────────────┬───────┬────────┬─────────┬────────┬───────┬────────┬───────────────────────────┬────────────────┬──────────────┬──────────────┬──────────────┬───────────────┬──────────────────┐
+│ (index) │ strategy   │ total_violations │ inv_i │ inv_ii │ inv_iii │ inv_iv │ inv_v │ inv_vi │ wave1_same_value_accepted │ burst_accepted │ burst_p50_ms │ burst_p95_ms │ burst_p99_ms │ bots_accepted │ bots_extension_s │
+├─────────┼────────────┼──────────────────┼───────┼────────┼─────────┼────────┼───────┼────────┼───────────────────────────┼────────────────┼──────────────┼──────────────┼──────────────┼───────────────┼──────────────────┤
+│ 0       │ 'redis'    │ 0                │ 0     │ 0      │ 0       │ 0      │ 0     │ 0      │ 1                         │ 17             │ 42.06        │ 103.07       │ 108.7        │ 395           │ 300              │
+│ 1       │ 'postgres' │ 0                │ 0     │ 0      │ 0       │ 0      │ 0     │ 0      │ 1                         │ 15             │ 79.95        │ 202.61       │ 209.7        │ 362           │ 300              │
+│ 2       │ 'naive'    │ 846              │ 96    │ 0      │ 225     │ 0      │ 525   │ 0      │ 3                         │ 110            │ 69.57        │ 109.85       │ 127.26       │ 414           │ 300              │
+└─────────┴────────────┴──────────────────┴───────┴────────┴─────────┴────────┴───────┴────────┴───────────────────────────┴────────────────┴──────────────┴──────────────┴──────────────┴───────────────┴──────────────────┘
+
+==> Restaurando stack para estratégia padrão (BID_STRATEGY=redis)...
+ Container leiloesonline-grafana-1 Running 
+ Container leiloesonline-postgres-1 Running 
+ Container leiloesonline-prometheus-1 Running 
+ Container leiloesonline-rabbitmq-1 Running 
+ Container leiloesonline-notification-service-1 Running 
+ Container leiloesonline-notification-service-2 Running 
+ Container leiloesonline-persistence-worker-1 Running 
+ Container leiloesonline-nginx-1 Running 
+ Container leiloesonline-auth-service-1 Running 
+ Container leiloesonline-redis-1 Running 
+ Container leiloesonline-auction-service-1 Running 
+ Container leiloesonline-bid-service-1 Recreate 
+ Container leiloesonline-bid-service-2 Recreate 
+ Container leiloesonline-bid-service-3 Recreate 
+ Container leiloesonline-bid-service-3 Recreated 
+ Container leiloesonline-bid-service-2 Recreated 
+ Container leiloesonline-bid-service-1 Recreated 
+ Container leiloesonline-redis-1 Waiting 
+ Container leiloesonline-rabbitmq-1 Waiting 
+ Container leiloesonline-prometheus-1 Waiting 
+ Container leiloesonline-postgres-1 Waiting 
+ Container leiloesonline-redis-1 Healthy 
+ Container leiloesonline-prometheus-1 Healthy 
+ Container leiloesonline-rabbitmq-1 Healthy 
+ Container leiloesonline-postgres-1 Healthy 
+ Container leiloesonline-notification-service-1 Waiting 
+ Container leiloesonline-notification-service-2 Waiting 
+ Container leiloesonline-auction-service-1 Waiting 
+ Container leiloesonline-bid-service-1 Starting 
+ Container leiloesonline-auth-service-1 Waiting 
+ Container leiloesonline-auth-service-1 Healthy 
+ Container leiloesonline-auction-service-1 Healthy 
+ Container leiloesonline-notification-service-1 Healthy 
+ Container leiloesonline-notification-service-2 Healthy 
+ Container leiloesonline-bid-service-1 Started 
+ Container leiloesonline-bid-service-2 Starting 
+ Container leiloesonline-bid-service-2 Started 
+ Container leiloesonline-bid-service-3 Starting 
+ Container leiloesonline-bid-service-3 Started 
+ Container leiloesonline-bid-service-3 Waiting 
+ Container leiloesonline-bid-service-1 Waiting 
+ Container leiloesonline-bid-service-2 Waiting 
+ Container leiloesonline-bid-service-3 Healthy 
+ Container leiloesonline-bid-service-1 Healthy 
+ Container leiloesonline-bid-service-2 Healthy 
+ Container leiloesonline-nginx-1 Restarting 
+ Container leiloesonline-nginx-1 Started 

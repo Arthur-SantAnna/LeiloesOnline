@@ -1,5 +1,5 @@
 {
-  "executedAt": "2026-12-03T23:11:18.910Z",
+  "executedAt": "2026-12-04T02:56:18.965Z",
   "passed": true,
   "checks": {
     "dockerKillReplicaStoppedAndRerouted": true,
@@ -13,10 +13,10 @@
   "faultTargets": {
     "dockerKillBidReplica": {
       "before": {
-        "id": "c2f7ff7e98ba985acca1d6aa8cdc8ff9dea7a9485daf4563de56c532516c612f",
-        "shortId": "c2f7ff7e98ba",
+        "id": "4632672a31ede542204cfee6951281e4bdf8720be745f3d965382aeafb7bebae",
+        "shortId": "4632672a31ed",
         "name": "leiloesonline-bid-service-1",
-        "hostname": "c2f7ff7e98ba",
+        "hostname": "4632672a31ed",
         "running": true,
         "status": "running",
         "exitCode": 0,
@@ -24,10 +24,10 @@
         "restartCount": 0
       },
       "duringOutage": {
-        "id": "c2f7ff7e98ba985acca1d6aa8cdc8ff9dea7a9485daf4563de56c532516c612f",
-        "shortId": "c2f7ff7e98ba",
+        "id": "4632672a31ede542204cfee6951281e4bdf8720be745f3d965382aeafb7bebae",
+        "shortId": "4632672a31ed",
         "name": "leiloesonline-bid-service-1",
-        "hostname": "c2f7ff7e98ba",
+        "hostname": "4632672a31ed",
         "running": false,
         "status": "exited",
         "exitCode": 137,
@@ -37,10 +37,10 @@
     },
     "crashedBidReplica": {
       "before": {
-        "id": "534c96ba21218f1f1ca570052f5685178e3e8db7207c2d96e73571051a44feaa",
-        "shortId": "534c96ba2121",
+        "id": "4fd4f3ac80cd5cc57d3a93b7278918126471514071242bb30d7c9abc5d464bf6",
+        "shortId": "4fd4f3ac80cd",
         "name": "leiloesonline-bid-service-2",
-        "hostname": "534c96ba2121",
+        "hostname": "4fd4f3ac80cd",
         "running": true,
         "status": "running",
         "exitCode": 0,
@@ -48,10 +48,10 @@
         "restartCount": 0
       },
       "afterAutoRestart": {
-        "id": "534c96ba21218f1f1ca570052f5685178e3e8db7207c2d96e73571051a44feaa",
-        "shortId": "534c96ba2121",
+        "id": "4fd4f3ac80cd5cc57d3a93b7278918126471514071242bb30d7c9abc5d464bf6",
+        "shortId": "4fd4f3ac80cd",
         "name": "leiloesonline-bid-service-2",
-        "hostname": "534c96ba2121",
+        "hostname": "4fd4f3ac80cd",
         "running": true,
         "status": "running",
         "exitCode": 0,
@@ -61,10 +61,10 @@
     },
     "crashedNotificationReplica": {
       "before": {
-        "id": "54a0fc1ecb62d04824445522a2387f5f650bd7f3d8281a8a382ee5114db9c0a6",
-        "shortId": "54a0fc1ecb62",
+        "id": "a1ac587b183926555fa6eceddb1f23643324e96da939dda1a46bf33f395c8442",
+        "shortId": "a1ac587b1839",
         "name": "leiloesonline-notification-service-1",
-        "hostname": "54a0fc1ecb62",
+        "hostname": "a1ac587b1839",
         "running": true,
         "status": "running",
         "exitCode": 0,
@@ -72,10 +72,10 @@
         "restartCount": 0
       },
       "afterAutoRestart": {
-        "id": "54a0fc1ecb62d04824445522a2387f5f650bd7f3d8281a8a382ee5114db9c0a6",
-        "shortId": "54a0fc1ecb62",
+        "id": "a1ac587b183926555fa6eceddb1f23643324e96da939dda1a46bf33f395c8442",
+        "shortId": "a1ac587b1839",
         "name": "leiloesonline-notification-service-1",
-        "hostname": "54a0fc1ecb62",
+        "hostname": "a1ac587b1839",
         "running": true,
         "status": "running",
         "exitCode": 0,
@@ -85,13 +85,13 @@
     }
   },
   "loadSummary": {
-    "beforeKillAccepted": 114,
-    "duringKillWindowAccepted": 193,
-    "afterKillAccepted": 242,
-    "http5xxCount": 5,
+    "beforeKillAccepted": 122,
+    "duringKillWindowAccepted": 191,
+    "afterKillAccepted": 204,
+    "http5xxCount": 3,
     "transientSocketDropsRetried": 0,
-    "totalRequests": 863,
-    "totalAccepted": 549
+    "totalRequests": 902,
+    "totalAccepted": 517
   },
   "websocketSummary": {
     "totalWatchers": 8,
@@ -99,90 +99,90 @@
     "watchers": [
       {
         "label": "watcher_1",
-        "initialReplica": "c1a8f228f2ed",
+        "initialReplica": "506955aa62e0",
         "reconnectedReplica": null,
         "disconnectCount": 0,
         "reconnectCount": 0,
         "replayRecoveredCount": 0,
-        "totalUniqueEvents": 549
+        "totalUniqueEvents": 517
       },
       {
         "label": "watcher_2",
-        "initialReplica": "54a0fc1ecb62",
-        "reconnectedReplica": "c1a8f228f2ed",
+        "initialReplica": "a1ac587b1839",
+        "reconnectedReplica": "a1ac587b1839",
         "disconnectCount": 1,
         "reconnectCount": 1,
-        "replayRecoveredCount": 7,
-        "totalUniqueEvents": 549
+        "replayRecoveredCount": 60,
+        "totalUniqueEvents": 517
       },
       {
         "label": "watcher_3",
-        "initialReplica": "54a0fc1ecb62",
-        "reconnectedReplica": "c1a8f228f2ed",
+        "initialReplica": "a1ac587b1839",
+        "reconnectedReplica": "506955aa62e0",
         "disconnectCount": 1,
         "reconnectCount": 1,
-        "replayRecoveredCount": 5,
-        "totalUniqueEvents": 549
+        "replayRecoveredCount": 9,
+        "totalUniqueEvents": 517
       },
       {
         "label": "watcher_4",
-        "initialReplica": "c1a8f228f2ed",
+        "initialReplica": "506955aa62e0",
         "reconnectedReplica": null,
         "disconnectCount": 0,
         "reconnectCount": 0,
         "replayRecoveredCount": 0,
-        "totalUniqueEvents": 549
+        "totalUniqueEvents": 517
       },
       {
         "label": "watcher_5",
-        "initialReplica": "c1a8f228f2ed",
+        "initialReplica": "506955aa62e0",
         "reconnectedReplica": null,
         "disconnectCount": 0,
         "reconnectCount": 0,
         "replayRecoveredCount": 0,
-        "totalUniqueEvents": 549
+        "totalUniqueEvents": 517
       },
       {
         "label": "watcher_6",
-        "initialReplica": "54a0fc1ecb62",
-        "reconnectedReplica": "c1a8f228f2ed",
+        "initialReplica": "a1ac587b1839",
+        "reconnectedReplica": "a1ac587b1839",
         "disconnectCount": 1,
         "reconnectCount": 1,
-        "replayRecoveredCount": 5,
-        "totalUniqueEvents": 549
+        "replayRecoveredCount": 56,
+        "totalUniqueEvents": 517
       },
       {
         "label": "watcher_7",
-        "initialReplica": "54a0fc1ecb62",
-        "reconnectedReplica": "c1a8f228f2ed",
+        "initialReplica": "a1ac587b1839",
+        "reconnectedReplica": "a1ac587b1839",
         "disconnectCount": 1,
         "reconnectCount": 1,
-        "replayRecoveredCount": 6,
-        "totalUniqueEvents": 549
+        "replayRecoveredCount": 60,
+        "totalUniqueEvents": 517
       },
       {
         "label": "watcher_8",
-        "initialReplica": "c1a8f228f2ed",
+        "initialReplica": "506955aa62e0",
         "reconnectedReplica": null,
         "disconnectCount": 0,
         "reconnectCount": 0,
         "replayRecoveredCount": 0,
-        "totalUniqueEvents": 549
+        "totalUniqueEvents": 517
       }
     ]
   },
   "invariantAudit": {
-    "auctionId": 16,
+    "auctionId": 884,
     "descricao": "Leilão Tolerância a Falhas (Fault Injection)",
     "status": "aberto",
-    "persistedBidsCount": 549,
-    "acceptedApiBidsCount": 549,
+    "persistedBidsCount": 517,
+    "acceptedApiBidsCount": 517,
     "precoInicial": 100,
     "incrementoMinimo": 5,
-    "maiorLance": 3865,
-    "vencedorId": 1457,
-    "fimOriginalIso": "2026-12-03T23:15:07.892Z",
-    "fimIso": "2026-12-03T23:15:07.892Z",
+    "maiorLance": 3610,
+    "vencedorId": 34516,
+    "fimOriginalIso": "2026-12-04T03:00:07.960Z",
+    "fimIso": "2026-12-04T03:00:07.960Z",
     "extensionSeconds": 0,
     "totalViolations": 0,
     "passed": true,
