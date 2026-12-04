@@ -146,7 +146,7 @@ Save raw results (CSV/JSON) and Grafana screenshots: the article needs screensho
 - [x] Seed/reset script
 - [x] Tests: Jest, invariant verifier, k6 scenarios, fault injection
 - [x] Results collected + screenshots
-- [ ] Article sections 3 and 4 + updated abstract
+- [x] Article sections 3 and 4 + updated abstract
 - [ ] Demo rehearsal with the tunnel and several phones
 
 ## 7. Working agreements for agents
