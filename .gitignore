@@ -160,5 +160,6 @@ graphify-out/
 
 # Resultados brutos de testes (manter apenas sumarios e latest)
 results/k6/raw/
+results/k6/k6_summary_backup_*.csv
 results/concurrency/concurrency-*.json
 results/fault/fault-injection-2*.json

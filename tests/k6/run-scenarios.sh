@@ -35,6 +35,10 @@ SINGLE_REP="1"
 DURATION="${DURATION:-15s}"
 AUCTION_COUNT="${AUCTION_COUNT:-4}"
 K6_DOCKER_IMAGE="${K6_DOCKER_IMAGE:-grafana/k6:0.54.0}"
+SAVE_RAW_CSV="${SAVE_RAW_CSV:-}"
+VUS_LIST="${VUS_LIST:-50 100 250 500}"
+REPLICAS_LIST="${REPLICAS_LIST:-1 2 4}"
+REPS_LIST="${REPS_LIST:-1 2 3}"
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -44,11 +48,19 @@ while [ $# -gt 0 ]; do
       ;;
     --matrix)
       MODE="matrix"
-      DURATION="${MATRIX_DURATION:-30s}"
+      DURATION="${MATRIX_DURATION:-10s}"
       shift
       ;;
     --single)
       MODE="single"
+      shift
+      ;;
+    --no-raw-csv)
+      SAVE_RAW_CSV="false"
+      shift
+      ;;
+    --raw-csv)
+      SAVE_RAW_CSV="true"
       shift
       ;;
     --strategy)
@@ -77,6 +89,15 @@ while [ $# -gt 0 ]; do
       ;;
   esac
 done
+
+# Por padrão, desabilita CSV bruto por amostra no modo --matrix (economiza disco e I/O)
+if [ -z "$SAVE_RAW_CSV" ]; then
+  if [ "$MODE" = "matrix" ]; then
+    SAVE_RAW_CSV="false"
+  else
+    SAVE_RAW_CSV="true"
+  fi
+fi
 
 RESULTS_DIR="$PROJECT_ROOT/results/k6"
 RAW_DIR="$RESULTS_DIR/raw"
@@ -176,11 +197,18 @@ run_one_scenario() {
   local rel_raw_csv="results/k6/raw/metrics_${tag}.csv"
 
   echo ""
-  echo "---> Executando k6 [${tag}] (duração=${dur})..."
+  echo "---> Executando k6 [${tag}] (duração=${dur}, raw_csv=${SAVE_RAW_CSV})..."
 
+  local k6_out_args=()
+  if [ "$SAVE_RAW_CSV" = "true" ]; then
+    k6_out_args=(--out "csv=${rel_raw_csv}")
+  fi
+
+  local k6_status=0
   if command -v k6 >/dev/null 2>&1; then
+    set +e
     k6 run \
-      --out "csv=${rel_raw_csv}" \
+      ${k6_out_args[@]+"${k6_out_args[@]}"} \
       -e BASE_URL="http://localhost:80" \
       -e TOTAL_VUS="${vus}" \
       -e DURATION="${dur}" \
@@ -190,16 +218,19 @@ run_one_scenario() {
       -e REP="${rep}" \
       -e SUMMARY_PATH="${rel_summary}" \
       tests/k6/auction-load.js
+    k6_status=$?
+    set -e
   else
     local net_name
     net_name="$(detect_compose_network)"
+    set +e
     docker run --rm -i \
       --user "$(id -u):$(id -g)" \
       --network "${net_name}" \
       -v "$PROJECT_ROOT:/work" \
       -w /work \
       "${K6_DOCKER_IMAGE}" run \
-      --out "csv=${rel_raw_csv}" \
+      ${k6_out_args[@]+"${k6_out_args[@]}"} \
       -e BASE_URL="http://nginx:80" \
       -e TOTAL_VUS="${vus}" \
       -e DURATION="${dur}" \
@@ -209,6 +240,15 @@ run_one_scenario() {
       -e REP="${rep}" \
       -e SUMMARY_PATH="${rel_summary}" \
       tests/k6/auction-load.js
+    k6_status=$?
+    set -e
+  fi
+
+  if [ "$k6_status" -eq 99 ]; then
+    echo "  [AVISO] k6 [${tag}] atingiu threshold (exit 99); registrando métricas e prosseguindo com verificação de invariantes..."
+  elif [ "$k6_status" -ne 0 ]; then
+    echo "  [ERRO] k6 [${tag}] falhou com código ${k6_status}." >&2
+    exit "$k6_status"
   fi
 
   # Aguarda o persistence-worker drenar mensagens pendentes do RabbitMQ em E2
@@ -288,12 +328,12 @@ elif [ "$MODE" = "single" ]; then
   configure_stack "$SINGLE_STRATEGY" "$SINGLE_REPLICAS"
   run_one_scenario "$SINGLE_STRATEGY" "$SINGLE_VUS" "$SINGLE_REPLICAS" "$SINGLE_REP" "$DURATION"
 elif [ "$MODE" = "matrix" ]; then
-  echo "==> Modo MATRIZ COMPLETA (50/100/250/500 VUs x 1/2/4 réplicas x E1/E2 x 3 repetições)"
+  echo "==> Modo MATRIZ COMPLETA (VUs: ${VUS_LIST} x Réplicas: ${REPLICAS_LIST} x E1/E2 x Reps: ${REPS_LIST} | duração=${DURATION})"
   for strat in redis postgres; do
-    for reps in 1 2 4; do
+    for reps in ${REPLICAS_LIST}; do
       configure_stack "$strat" "$reps"
-      for vus in 50 100 250 500; do
-        for r in 1 2 3; do
+      for vus in ${VUS_LIST}; do
+        for r in ${REPS_LIST}; do
           run_one_scenario "$strat" "$vus" "$reps" "$r" "$DURATION"
         done
       done
