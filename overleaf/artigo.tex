@@ -4,14 +4,19 @@
 \usepackage{graphicx,url}
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
-\usepackage[brazil]{babel}
+\usepackage[brazilian]{babel}
 \usepackage{booktabs}
 \usepackage{tabularx}
 \usepackage{enumitem}
+\usepackage{float}
 \usepackage{tikz}
 \usetikzlibrary{positioning,arrows.meta,fit,backgrounds,shadows}
 
-\setlist{itemsep=2pt,topsep=4pt,parsep=0pt}
+\setlist{itemsep=2pt,topsep=4pt,parsep=0pt,partopsep=0pt}
+\raggedbottom
+\setlength{\textfloatsep}{12pt plus 2pt minus 2pt}
+\setlength{\floatsep}{10pt plus 2pt minus 2pt}
+\setlength{\intextsep}{12pt plus 2pt minus 2pt}
 
 \sloppy
 
@@ -38,16 +43,24 @@ Prof. Claudio Junior Nascimento da Silva
 Online auctions are a demanding scenario for distributed systems: many users
 submit bids for the same item within milliseconds, especially near the
 closing time, and every accepted bid must reach all connected participants
-almost instantly. This paper presents the design of a real-time auction system
-based on containerized microservices orchestrated with Docker Compose. The
-architecture combines an NGINX load balancer, replicated stateless services,
-an event broker (RabbitMQ) for publish/subscribe dissemination over
-WebSockets, Redis for hot auction state and PostgreSQL for durable storage.
-Two concurrency control strategies are proposed and will be experimentally
-compared: pessimistic locking in the relational database and atomic validation
-through Lua scripts in Redis. The evaluation methodology covers correctness
-under concurrency, load tests with simulated users, fault injection and a live
-demonstration with real participants.
+almost instantly. This paper presents the design, implementation and
+experimental evaluation of a real-time auction system based on containerized
+microservices orchestrated with Docker Compose. The architecture combines an
+NGINX load balancer, replicated stateless services, an event broker
+(RabbitMQ) for publish/subscribe dissemination over WebSockets, Redis for
+hot auction state and PostgreSQL for durable storage. Two concurrency
+control strategies are implemented and compared experimentally: pessimistic
+locking in the relational database (E1) and atomic validation through Lua
+scripts in Redis (E2). In correctness tests under concurrent bursts, both E1
+and E2 achieved zero violations of all six consistency invariants, whereas a
+naive implementation produced 846 violations. Across 72 k6 load test runs
+(up to 500 virtual users and 4 replicas), both strategies maintained zero
+invariant violations and 0.00\% unexpected errors, with E2 delivering more
+than twice the accepted bid throughput of E1 at 500 virtual users with 2
+replicas (148.2 vs.\ 71.3 accepted bids/s) and roughly three times lower p99
+acceptance latency (43.24~ms vs.\ 130.80~ms). Fault injection experiments
+further confirmed traffic rerouting, automatic replica recovery and zero
+loss of accepted bids or real-time events.
 \end{abstract}
 
 \begin{resumo}
@@ -55,17 +68,25 @@ Leilões online constituem um cenário exigente para sistemas distribuídos:
 muitos usuários enviam lances para o mesmo item em intervalos de
 milissegundos, sobretudo próximo ao encerramento, e cada lance aceito precisa
 chegar a todos os participantes conectados de forma praticamente instantânea.
-Este artigo apresenta o projeto de um sistema de leilões em tempo real baseado
-em microsserviços conteinerizados e orquestrados com Docker Compose. A
-arquitetura combina um balanceador de carga NGINX, serviços sem estado
-replicados, um intermediador de mensagens (RabbitMQ) para difusão do tipo
-publicação/assinatura via WebSockets, Redis para o estado ativo dos leilões e
-PostgreSQL para armazenamento durável. São propostas duas estratégias de
-controle de concorrência, a serem comparadas experimentalmente: bloqueio
-pessimista no banco relacional e validação atômica por meio de scripts Lua no
-Redis. A metodologia de avaliação contempla corretude sob concorrência, testes
-de carga com usuários simulados, injeção de falhas e uma demonstração ao vivo
-com participantes reais.
+Este artigo apresenta o projeto, a implementação e a avaliação experimental
+de um sistema de leilões em tempo real baseado em microsserviços
+conteinerizados e orquestrados com Docker Compose. A arquitetura combina um
+balanceador de carga NGINX, serviços sem estado replicados, um intermediador
+de mensagens (RabbitMQ) para difusão do tipo publicação/assinatura via
+WebSockets, Redis para o estado ativo dos leilões e PostgreSQL para
+armazenamento durável. Duas estratégias de controle de concorrência foram
+implementadas e comparadas experimentalmente: bloqueio pessimista no banco
+relacional (E1) e validação atômica por meio de scripts Lua no Redis (E2).
+Nos testes de corretude sob rajadas concorrentes, tanto E1 quanto E2
+registraram zero violações das seis invariantes de consistência, contra 846
+violações em uma implementação ingênua. Nas 72 rodadas de carga com k6 (até
+500 usuários virtuais e 4 réplicas), ambas mantiveram zero violações e
+0,00\% de erros inesperados, com E2 atingindo mais que o dobro da vazão de
+lances aceitos de E1 em 500 usuários virtuais com 2 réplicas (148,2 contra
+71,3 aceitos/s) e latência p99 cerca de três vezes menor (43,24~ms contra
+130,80~ms). Os testes de injeção de falhas confirmaram o redirecionamento de
+tráfego, a recuperação automática de réplicas e a ausência de perda de lances
+aceitos ou de eventos em tempo real.
 \end{resumo}
 
 % =====================================================================
@@ -185,8 +206,8 @@ qualitativa na literatura \cite{kleppmann2017}.
 O restante deste artigo está organizado da seguinte forma: a
 Seção~\ref{sec:metodologia} descreve a metodologia, incluindo arquitetura,
 tecnologias, fluxo de comunicação e estratégia de testes; a
-Seção~\ref{sec:resultados} apresentará os resultados e sua discussão; e a
-Seção~\ref{sec:conclusao} trará as conclusões e os trabalhos futuros.
+Seção~\ref{sec:resultados} apresenta os resultados obtidos e sua discussão; e
+a Seção~\ref{sec:conclusao} traz as conclusões e os trabalhos futuros.
 
 % =====================================================================
 \section{Metodologia}
@@ -232,7 +253,7 @@ por um intermediador de mensagens que implementa o padrão
 publicação/assinatura \cite{eugster2003}, permitindo que cada lado escale de
 forma independente.
 
-\begin{figure}[ht]
+\begin{figure}[H]
 \centering
 \begin{tikzpicture}[
   font=\footnotesize,
@@ -296,14 +317,20 @@ Node.js:
         consulta centralizada a cada requisição.
   \item \textbf{auction-service}: gerencia o ciclo de vida dos leilões
         (criação, listagem, abertura e encerramento). Ao abrir um leilão,
-        carrega seu estado no Redis; um agendador verifica periodicamente os
-        leilões vencidos, consolida o vencedor e publica o evento
-        \texttt{leilao.encerrado}.
+        carrega seu estado no Redis; ao consultar um leilão específico
+        (\texttt{GET /api/leiloes/:id}), mescla os lances duráveis do
+        PostgreSQL com o cache recente de eventos no Redis para eliminar
+        lacunas durante a janela de persistência assíncrona da estratégia E2.
+        Um agendador verifica periodicamente os leilões vencidos, consolida
+        o vencedor e publica o evento \texttt{leilao.encerrado}.
   \item \textbf{bid-service} (replicado): recebe os lances via
-        \texttt{POST /api/lances}, valida o token, aplica a estratégia de
-        controle de concorrência configurada e, em caso de aceite, publica o
-        evento \texttt{lance.aceito}. Por não manter estado local, qualquer
-        réplica pode atender qualquer requisição.
+        \texttt{POST /api/lances}, valida o token (confrontando o par
+        identificador e apelido com cache positivo em memória de 5~segundos
+        por réplica para evitar aceites de sessões obsoletas após
+        reinicializações do banco), aplica a estratégia de controle de
+        concorrência configurada e, em caso de aceite, publica o evento
+        \texttt{lance.aceito}. Por não manter estado persistente local,
+        qualquer réplica pode atender qualquer requisição.
   \item \textbf{notification-service} (replicado): mantém as conexões
         WebSocket (biblioteca Socket.IO) e organiza os clientes em salas,
         uma por leilão. Cada réplica possui uma fila exclusiva ligada ao
@@ -412,17 +439,23 @@ estado sem lacunas.
 
 O PostgreSQL é a fonte durável de dados e contém três tabelas principais:
 \texttt{usuarios} (identificador e apelido), \texttt{leiloes} (descrição,
-preço inicial, incremento mínimo, horários de início e encerramento, maior
-lance e vencedor) e \texttt{lances} (identificador único, leilão, usuário,
-valor, número de sequência e instante de aceite). Índices sobre
-\texttt{(leilao\_id, sequencia)} permitem reconstruir rapidamente o histórico
-de um leilão.
+preço inicial, incremento mínimo, horários de início, encerramento original e
+encerramento vigente, situação \texttt{agendado}, \texttt{aberto} ou
+\texttt{encerrado}, maior lance e vencedor) e \texttt{lances} (identificador
+único UUID, leilão, usuário, valor, número de sequência e instante de
+aceite). Índices sobre \texttt{(leilao\_id, sequencia)} permitem reconstruir
+rapidamente o histórico de um leilão.
 
 O Redis armazena o estado ativo de cada leilão em uma estrutura do tipo
-\textit{hash} e um conjunto ordenado com os horários de encerramento, usado
-pelo agendador. A persistência AOF do Redis é habilitada para reduzir a
-perda de estado em caso de reinício. Os volumes Docker garantem que os dados
-de PostgreSQL, Redis e RabbitMQ sobrevivam à recriação dos contêineres.
+\textit{hash}, uma lista recente de eventos para leitura rápida e um conjunto
+ordenado com os horários de encerramento, usado pelo agendador. A
+persistência AOF do Redis é habilitada com sincronização a cada segundo
+(\texttt{appendfsync everysec}) para reduzir a perda de estado em caso de
+reinício. No PostgreSQL (\texttt{postgres:16-alpine}), o parâmetro
+\texttt{max\_connections} foi ajustado para 300 para comportar os
+\textit{pools} de conexões quando múltiplos serviços são escalados
+simultaneamente. Os volumes Docker garantem que os dados de PostgreSQL, Redis
+e RabbitMQ sobrevivam à recriação dos contêineres.
 
 \subsection{Estrutura dos contêineres e implantação}
 
@@ -430,7 +463,7 @@ Cada componente é empacotado em uma imagem Docker própria \cite{merkel2014},
 e a composição completa é descrita em um arquivo do Docker Compose
 \cite{dockerdocs}. A Tabela~\ref{tab:conteineres} resume os contêineres.
 
-\begin{table}[ht]
+\begin{table}[H]
 \centering
 \caption{Contêineres do sistema.}
 \label{tab:conteineres}
@@ -455,20 +488,26 @@ prometheus / grafana & prom/prometheus, grafana & Coleta e visualização de mé
 
 Os serviços se comunicam por uma rede interna do Docker, e apenas o NGINX
 expõe uma porta ao host. Todos os contêineres possuem verificações de saúde
-(\textit{healthchecks}) e política de reinício automático, e os serviços de
-aplicação só iniciam após a disponibilidade de suas dependências. O número de
-réplicas é definido no momento da execução, por exemplo com
-\texttt{docker compose up --scale bid-service=3}, e o NGINX descobre as
-réplicas por meio do DNS interno do Docker.
+(\textit{healthchecks}) e política de reinício automático
+(\texttt{restart: unless-stopped}), e os serviços de aplicação só iniciam
+após a disponibilidade de suas dependências. O número de réplicas é definido
+no momento da execução, por exemplo com
+\texttt{docker compose up -d --scale bid-service=3 --scale notification-service=2},
+e o NGINX descobre as réplicas dinamicamente por meio do DNS interno do
+Docker (\texttt{resolver 127.0.0.11}).
 
-Duas configurações do NGINX merecem destaque. Primeiro, como a demonstração
+Três configurações do NGINX merecem destaque. Primeiro, como a demonstração
 pública é feita por um túnel, todas as requisições chegam ao NGINX a partir
-do mesmo endereço local; por isso, a limitação de taxa utiliza o endereço
-real do cliente informado pelo cabeçalho \texttt{CF-Connecting-IP}, além de
-um limite por usuário aplicado no \textit{bid-service}. Segundo, o cliente
-Socket.IO é configurado para utilizar exclusivamente o transporte WebSocket,
-dispensando sessões aderentes (\textit{sticky sessions}) entre as réplicas
-do \textit{notification-service}.
+do mesmo endereço local; por isso, a limitação de taxa (20~req/s para rotas
+gerais de API e 30~req/s para lances) utiliza o endereço real do cliente
+informado pelo cabeçalho \texttt{CF-Connecting-IP}, além de um limite por
+usuário aplicado no \textit{bid-service}. Segundo, o cliente Socket.IO é
+configurado para utilizar exclusivamente o transporte WebSocket, dispensando
+sessões aderentes (\textit{sticky sessions}) entre as réplicas do
+\textit{notification-service}. Terceiro, a rota do painel Grafana
+(\texttt{/grafana/}) é bloqueada para requisições que contenham o cabeçalho
+\texttt{CF-Connecting-IP}, mantendo a observabilidade acessível apenas no
+host local durante a demonstração pública.
 
 Para a demonstração ao vivo, o sistema é executado em uma máquina de um dos
 integrantes e exposto à Internet com o Cloudflare Tunnel
@@ -486,10 +525,10 @@ a grande número de conexões simultâneas. A comunicação em tempo real usa
 estado ativo, \textbf{Redis}; e a persistência, \textbf{PostgreSQL}. A
 infraestrutura utiliza \textbf{Docker}, \textbf{Docker Compose},
 \textbf{NGINX} e \textbf{Cloudflare Tunnel}. A observabilidade é feita com
-\textbf{Prometheus} e \textbf{Grafana}, a partir de métricas expostas pelos
-serviços (lances recebidos, aceitos e rejeitados, latência de processamento
-e conexões ativas), complementadas por \textit{logs} estruturados em formato
-JSON. Os testes utilizam \textbf{Jest} (unidade e integração) e \textbf{k6}
+\textbf{Prometheus} \cite{prometheusdocs} e \textbf{Grafana}, a partir de
+métricas expostas pelos serviços (lances recebidos, aceitos e rejeitados,
+latência de processamento e conexões ativas), complementadas por
+\textit{logs} estruturados em formato JSON. Os testes utilizam \textbf{Jest} (unidade e integração) e \textbf{k6}
 (carga) \cite{k6docs}. O código é versionado com \textbf{Git} no GitHub.
 
 \subsection{Estratégia de testes}
@@ -514,47 +553,460 @@ verificando que o leilão termina no limite previsto. O mesmo teste
 evidenciar as condições de corrida que as estratégias E1 e E2 eliminam.
 
 \textbf{3) Testes de carga e escalabilidade.} Com o k6, são simulados
-participantes virtuais que enviam lances e espectadores que mantêm conexões
-WebSocket abertas. Os cenários variam o número de usuários virtuais (50, 100,
-250 e 500), o número de réplicas do \textit{bid-service} e do
-\textit{notification-service} (1, 2 e 4) e a estratégia de concorrência (E1 e
-E2). A métrica principal é o \textbf{número de violações das invariantes},
-cujo valor esperado é zero em todos os cenários. Como métricas
-complementares, registram-se a vazão de lances processados por segundo, a
-taxa de erros e, apenas para fins de observação e comparação entre E1 e E2,
-a latência de aceite medida no ambiente local, sem a interferência do túnel.
-Cada
-cenário é repetido três vezes, e a especificação do equipamento utilizado
-será registrada junto aos resultados.
+participantes virtuais distribuídos em 70\% de licitantes (enviando lances
+via HTTP sobre quatro leilões concorrentes) e 30\% de espectadores (mantendo
+conexões WebSocket abertas nas salas correspondentes). A matriz experimental
+varia o número de usuários virtuais (50, 100, 250 e 500), o número de
+réplicas do \textit{bid-service} e do \textit{notification-service} (1, 2 e
+4) e a estratégia de concorrência (E1 e E2), com 3 repetições de 10~segundos
+por configuração, totalizando 72 rodadas. A métrica principal é o
+\textbf{número de violações das invariantes}, cujo valor esperado é zero em
+todos os cenários. Como métricas complementares, registram-se a vazão total
+de lances processados por segundo, a vazão de lances aceitos por segundo, a
+taxa de erros inesperados e, apenas para fins de observação e comparação
+entre E1 e E2, a latência de aceite (p50, p95 e p99) medida no ambiente
+local, sem a interferência do túnel. A especificação do equipamento utilizado
+foi registrada junto aos resultados.
 
-\textbf{4) Testes de tolerância a falhas.} Durante um teste de carga,
-réplicas do \textit{bid-service} e do \textit{notification-service} são
-interrompidas com \texttt{docker kill}. Avalia-se se o NGINX redireciona o
-tráfego para as réplicas restantes, se os clientes reconectam sem perder
-eventos, se a política de reinício restaura a réplica e se algum lance aceito
-deixa de ser persistido.
+\textbf{4) Testes de tolerância a falhas.} Durante uma carga contínua de 16
+licitantes concorrentes e 8 espectadores WebSocket, injeta-se falha em dois
+modos complementares: encerramento abrupto de uma réplica do
+\textit{bid-service} via \texttt{docker kill} (validando o redirecionamento
+imediato no NGINX) e encerramento abrupto do processo interno
+(\texttt{SIGKILL}) em uma réplica do \textit{bid-service} e em uma réplica do
+\textit{notification-service} (validando o reinício automático pela política
+\texttt{restart: unless-stopped}). Avalia-se se o tráfego é redirecionado sem
+interrupção do serviço, se os clientes reconectam sem perder eventos via
+\textit{replay} por sequência, se as réplicas retornam ao estado saudável e
+se todos os lances aceitos pela API permanecem persistidos no PostgreSQL sem
+violações das invariantes.
 
-Por fim, a \textbf{demonstração ao vivo}, com colegas enviando lances
-simultâneos por celular por meio do túnel público, complementa os testes
-sintéticos com um cenário de uso real.
+Por fim, a camada de exposição pública com Cloudflare Tunnel prepara o
+protótipo para demonstrações ao vivo com participantes utilizando seus
+próprios dispositivos móveis.
 
 % =====================================================================
 \section{Resultados e Discussão}
 \label{sec:resultados}
 
-\textit{Seção a ser desenvolvida na entrega final, com o funcionamento do
-sistema, capturas de tela, resultados dos testes descritos na
-Seção~\ref{sec:testes}, análise crítica, dificuldades, limitações e
-desempenho da solução.}
+Esta seção apresenta o funcionamento do protótipo implementado, os resultados
+da bateria experimental automatizada descrita na Seção~\ref{sec:testes}, a
+comparação crítica de desempenho entre as estratégias E1 e E2, as
+dificuldades encontradas durante o desenvolvimento e as limitações do estudo.
+
+\subsection{Ambiente experimental e funcionamento do sistema}
+
+Todos os experimentos foram executados em um único host local equipado com
+processador Apple M4 (10 núcleos), 24~GiB de memória RAM, sistema operacional
+macOS (Darwin 27.2.0, arquitetura \texttt{arm64}) e Docker Engine 29.3.0. A
+implantação padrão utiliza o Docker Compose com todos os microsserviços
+isolados na rede interna \texttt{leilao-net} e apenas o NGINX exposto na
+porta 80.
+
+O cliente web, escrito em HTML, CSS e JavaScript puro e servido diretamente
+pelo NGINX, contempla integralmente os requisitos funcionais RF1 a RF6. Para
+permitir ensaios e demonstrações reproduzíveis, desenvolveu-se o script
+\texttt{scripts/seed.sh}, que limpa lances e leilões residuais no PostgreSQL
+e no Redis e recria quatro leilões de demonstração (três ativos com durações
+escalonadas e um agendado para abertura manual).
+
+A Figura~\ref{fig:web-catalogo} e a Figura~\ref{fig:web-softclose} ilustram o
+funcionamento interativo do cliente web com os leilões de demonstração
+criados pelo \texttt{scripts/seed.sh}. Cabe ressaltar que essas capturas
+representam sessões interativas com múltiplos usuários em abas distintas,
+enquanto as tabelas quantitativas e os painéis do Grafana apresentados nas
+subseções seguintes referem-se à bateria experimental automatizada.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.90\linewidth]{figures/web_catalogo.png}
+\caption{Catálogo do cliente web após interação com os leilões de
+demonstração (\texttt{scripts/seed.sh}): leilões ativos com líder atual
+(\#2 e \#3), leilão agendado pronto para abertura (\#4) e leilão encerrado
+com vencedor consolidado (\#1).}
+\label{fig:web-catalogo}
+\end{figure}
+
+Na Figura~\ref{fig:web-catalogo}, observa-se a convivência de leilões nos
+três estados previstos no modelo de dados: dois leilões ativos exibindo o
+maior lance e o líder corrente, um leilão agendado com ação direta de
+abertura e o Leilão~\#1 já encerrado pelo agendador do
+\textit{auction-service}, exibindo o vencedor consolidado (\texttt{daniel}) e
+o valor final de R\$~2.650,00. Na Figura~\ref{fig:web-softclose}, detalha-se
+a sala ao vivo durante a ativação da regra anti-\textit{sniping}
+(\textit{soft close}): ao aceitar o lance \#2 nos últimos 30~segundos, o
+cronômetro foi redefinido atomicamente para 30~segundos (com acúmulo de +5~s
+sobre o teto de 300~s), exibindo o aviso de prorrogação ativa, o indicador de
+conexão WebSocket exclusiva e o histórico ordenado por número de sequência
+monotônico.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.90\linewidth]{figures/web_leilao_softclose.png}
+\caption{Sala de leilão ao vivo no cliente web durante a zona de
+\textit{soft close}, evidenciando o cronômetro redefinido, o histórico
+ordenado por sequência monotônica (\#1 e \#2) e os botões de incremento
+rápido.}
+\label{fig:web-softclose}
+\end{figure}
+
+\subsection{Testes funcionais e corretude sob concorrência}
+
+Na etapa funcional, a suíte automatizada em Jest validou tanto as regras de
+domínio isoladas (\texttt{unit.rules.test.js}: incremento mínimo,
+encerramento, redefinição para 30~s e teto de 5~minutos) quanto o fluxo
+integrado ponta a ponta entre os contêineres
+(\texttt{integration.flow.test.js}). Todas as 2 suítes e 15 casos de teste
+foram aprovados em 5,83~segundos.
+
+Na etapa de corretude sob concorrência, o verificador de invariantes submeteu
+um mesmo leilão a rajadas simultâneas (incluindo uma primeira onda de lances
+concorrentes com o mesmo valor exato) e, adicionalmente, a um cenário de
+participantes automatizados (\textit{bots}) cobrindo continuamente o lance
+vigente para testar a terminação no teto de 300~segundos. A
+Tabela~\ref{tab:corretude} compara os resultados obtidos para E2 (Redis Lua),
+E1 (PostgreSQL) e a estratégia ingênua (\textit{naive}, leitura e escrita
+separadas).
+
+\begin{table}[H]
+\centering
+\caption{Resultados do verificador de corretude sob concorrência (invariantes i a vi).}
+\label{tab:corretude}
+\small
+\begin{tabular}{@{}l r r r r r r r r@{}}
+\toprule
+\textbf{Estratégia} & \textbf{Viol.} & \textbf{(i)} & \textbf{(iii)} & \textbf{(v)} & \textbf{Onda 1} & \textbf{p50 (ms)} & \textbf{p99 (ms)} & \textbf{Bots (ext.)} \\
+\midrule
+E2 (Redis Lua)   &   0 &  0 &   0 &   0 & 1 & 42,06 & 108,70 & 395 (300 s) \\
+E1 (PostgreSQL)  &   0 &  0 &   0 &   0 & 1 & 79,95 & 209,70 & 362 (300 s) \\
+Ingênua (naive)  & 846 & 96 & 225 & 525 & 3 & 69,57 & 127,26 & 414 (300 s) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Os resultados confirmam diretamente a hipótese central do trabalho. Enquanto
+a implementação ingênua apresentou \textbf{846 violações} (96 violações de
+incremento mínimo (i), 225 casos de \textit{lost update} (iii) e 525 quebras
+de sequência monotônica (v), aceitando inclusive 3 lances simultâneos de
+mesmo valor na onda 1), tanto E1 quanto E2 registraram \textbf{zero
+violações} em todas as seis invariantes (incluindo (ii), (iv) e (vi), que
+tiveram contagem zero em todas as estratégias). No cenário de disputa contínua
+entre \textit{bots}, ambos os mecanismos aceitaram centenas de lances
+consecutivos (395 em E2 e 362 em E1) e encerraram exatamente no teto de
+300~segundos, demonstrando empiricamente a invariante (vi).
+
+\subsection{Desempenho e escalabilidade (E1 vs.\ E2)}
+
+A matriz completa de carga em k6 executou 72 rodadas (2 estratégias, 3
+quantidades de réplicas, 4 patamares de usuários virtuais e 3 repetições por
+configuração). A Tabela~\ref{tab:k6} consolida as médias das três repetições
+para cada cenário.
+
+\begin{table}[H]
+\centering
+\caption{Resultados médios das 72 rodadas de carga com k6 (3 repetições por configuração; 0 violações e 0,00\% de erros inesperados em todas as linhas).}
+\label{tab:k6}
+\scriptsize
+\begin{tabular}{@{}l r r r r r r r r@{}}
+\toprule
+\textbf{Estratégia} & \textbf{Rép.} & \textbf{VUs} & \textbf{Viol.} & \textbf{Lances/s} & \textbf{Aceitos/s} & \textbf{p50 (ms)} & \textbf{p95 (ms)} & \textbf{p99 (ms)} \\
+\midrule
+E1 (PostgreSQL) & 1 &  50 & 0 &  135,1 &  27,6 &  4,26 &   9,29 &  23,64 \\
+E1 (PostgreSQL) & 1 & 100 & 0 &  267,5 &  47,2 &  3,49 &   8,08 &  22,91 \\
+E1 (PostgreSQL) & 1 & 250 & 0 &  647,2 &  81,5 &  6,47 &  23,38 &  47,53 \\
+E1 (PostgreSQL) & 1 & 500 & 0 &  963,6 &  39,2 & 55,81 & 130,97 & 182,53 \\
+E1 (PostgreSQL) & 2 &  50 & 0 &  134,1 &  27,2 &  4,11 &   9,89 &  20,42 \\
+E1 (PostgreSQL) & 2 & 100 & 0 &  270,6 &  45,3 &  3,60 &   8,96 &  21,24 \\
+E1 (PostgreSQL) & 2 & 250 & 0 &  648,0 &  82,4 &  5,16 &  17,83 &  39,84 \\
+E1 (PostgreSQL) & 2 & 500 & 0 & 1092,0 &  71,3 & 14,13 &  78,98 & 130,80 \\
+E1 (PostgreSQL) & 4 &  50 & 0 &  135,6 &  27,0 &  4,23 &   7,78 &  12,89 \\
+E1 (PostgreSQL) & 4 & 100 & 0 &  265,3 &  45,4 &  4,31 &   9,84 &  23,18 \\
+E1 (PostgreSQL) & 4 & 250 & 0 &  641,1 &  80,0 &  5,57 &  24,08 &  42,63 \\
+E1 (PostgreSQL) & 4 & 500 & 0 &  993,5 &  65,1 & 18,58 &  67,87 &  99,19 \\
+\midrule
+E2 (Redis Lua)  & 1 &  50 & 0 &  134,4 &  29,6 &  3,21 &   8,86 &  14,41 \\
+E2 (Redis Lua)  & 1 & 100 & 0 &  270,0 &  55,8 &  2,57 &   7,05 &  15,14 \\
+E2 (Redis Lua)  & 1 & 250 & 0 &  659,0 & 113,1 &  4,46 &  13,91 &  25,88 \\
+E2 (Redis Lua)  & 1 & 500 & 0 & 1125,1 &  87,5 & 20,10 &  69,14 &  95,30 \\
+E2 (Redis Lua)  & 2 &  50 & 0 &  134,3 &  30,0 &  3,26 &   6,77 &  15,18 \\
+E2 (Redis Lua)  & 2 & 100 & 0 &  268,9 &  55,6 &  2,86 &   7,39 &  12,44 \\
+E2 (Redis Lua)  & 2 & 250 & 0 &  651,5 & 115,2 &  3,83 &  14,17 &  22,92 \\
+E2 (Redis Lua)  & 2 & 500 & 0 & 1120,6 & 148,2 &  8,29 &  27,23 &  43,24 \\
+E2 (Redis Lua)  & 4 &  50 & 0 &  135,1 &  29,9 &  3,92 &   7,34 &  15,48 \\
+E2 (Redis Lua)  & 4 & 100 & 0 &  267,4 &  53,9 &  3,23 &   7,66 &  15,84 \\
+E2 (Redis Lua)  & 4 & 250 & 0 &  652,0 & 108,6 &  4,57 &  18,68 &  27,97 \\
+E2 (Redis Lua)  & 4 & 500 & 0 &  841,9 & 106,5 & 13,39 &  42,56 &  86,88 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Em primeiro lugar, o critério principal de sucesso foi atingido em 100\% das
+execuções: \textbf{zero violações das invariantes} e \textbf{0,00\% de taxa
+de erros inesperados} em todas as 72 rodadas, independentemente da estratégia
+ou do nível de carga. A Figura~\ref{fig:grafana-visao} mostra o painel de
+observabilidade no Grafana durante a bateria, destacando as 8 réplicas
+saudáveis descobertas via DNS interno do Docker e a taxa nula de erros HTTP
+5xx.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.90\linewidth]{figures/grafana_visao_geral.png}
+\caption{Visão geral do painel Grafana durante a bateria automatizada:
+descoberta dinâmica das réplicas saudáveis via Docker DNS, taxa de erros HTTP
+5xx em 0,00\% e séries de vazão de lances.}
+\label{fig:grafana-visao}
+\end{figure}
+
+A análise comparativa entre E1 e E2 revela vantagens expressivas da validação
+atômica em memória sob alta disputa:
+
+\begin{itemize}
+  \item \textbf{Vazão de lances aceitos:} em cargas leves (50 e 100 VUs), a
+        vazão total é limitada pela taxa de geração dos clientes virtuais
+        (cerca de 135 e 268~lances/s). A partir de 250 VUs, porém, a
+        contenção por bloqueio de linha em E1 começa a limitar os aceites
+        (82,4~aceitos/s com 2 réplicas contra 115,2~aceitos/s em E2). No pico
+        de 500 VUs com 2 réplicas, \textbf{E2 alcançou 148,2~aceitos/s}
+        contra \textbf{71,3~aceitos/s em E1} (mais que o dobro de lances
+        efetivamente aceitos por segundo). Com apenas 1 réplica em 500 VUs,
+        E1 caiu para 39,2~aceitos/s (saturação da fila de bloqueios),
+        enquanto E2 manteve 87,5~aceitos/s. A Figura~\ref{fig:grafana-vazao}
+        ilustra a evolução temporal dos lances recebidos, aceitos e
+        rejeitados ao longo dos blocos de 1, 2 e 4 réplicas para ambas as
+        estratégias.
+  \item \textbf{Latência de aceite e controle de concorrência:} sob 500 VUs e
+        2 réplicas, E2 apresentou mediana (p50) de 8,29~ms e p99 de 43,24~ms,
+        enquanto E1 registrou p50 de 14,13~ms e p99 de 130,80~ms (latência de
+        cauda aproximadamente três vezes maior). A
+        Figura~\ref{fig:grafana-latencia} isola apenas o tempo gasto no
+        mecanismo de controle de concorrência no Grafana, tornando o gargalo
+        ainda mais evidente: o script Lua no Redis operou com p50 médio de
+        396~$\mu$s e p99 máximo de 32,1~ms, ao passo que a transação
+        \texttt{SELECT ... FOR UPDATE} no PostgreSQL registrou p50 médio de
+        3,79~ms e p99 máximo de 231~ms.
+  \item \textbf{Escalabilidade de réplicas (1 para 2 e 2 para 4):} escalar de
+        1 para 2 réplicas sob 500 VUs produziu ganho substancial em ambas as
+        estratégias: em E2, a vazão de aceitos cresceu 69,4\% (de 87,5 para
+        148,2~aceitos/s) e o p99 caiu 54,6\% (de 95,30 para 43,24~ms); em E1,
+        os aceitos subiram 81,9\% (de 39,2 para 71,3~aceitos/s). Por outro
+        lado, escalar de 2 para 4 réplicas em 500 VUs reduziu a vazão total
+        em ambas as estratégias (E2 de 1120,6 para 841,9~lances/s; E1 de
+        1092,0 para 993,5~lances/s), comportamento explicado pela contenção
+        de CPU no host único, detalhada na Seção~\ref{sec:dificuldades}.
+  \item \textbf{Balanceamento WebSocket sem sessões aderentes:} conforme
+        exibido na Figura~\ref{fig:grafana-ws}, o algoritmo
+        \texttt{least\_conn} do NGINX aliado ao transporte WebSocket
+        exclusivo distribuiu os 150 espectadores simultâneos (30\% de 500 VUs)
+        de forma praticamente exata entre as réplicas do
+        \textit{notification-service}: 150 conexões em 1 réplica, 75 por
+        réplica com 2 instâncias e 37 a 38 conexões por réplica com 4
+        instâncias.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.90\linewidth]{figures/grafana_vazao_lances.png}
+\caption{Vazão de lances recebidos, aceitos e rejeitados por segundo no
+Grafana ao longo da bateria k6: blocos de 1, 2 e 4 réplicas em E2 (Redis,
+à esquerda) e em E1 (PostgreSQL, à direita).}
+\label{fig:grafana-vazao}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.90\linewidth]{figures/grafana_latencia_isolada.png}
+\caption{Latência isolada do mecanismo de controle de concorrência (p50, p95
+e p99) no Grafana: contraste entre a execução atômica em Lua no Redis (à
+esquerda, p99 máximo de 32,1~ms) e o bloqueio pessimista no PostgreSQL (à
+direita, p99 máximo de 231~ms).}
+\label{fig:grafana-latencia}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.90\linewidth]{figures/grafana_ws_conexoes.png}
+\caption{Distribuição uniforme de conexões WebSocket ativas entre 1, 2 e 4
+réplicas do \textit{notification-service} sem uso de sessões aderentes
+(\textit{sticky sessions}), atingindo 150 conexões simultâneas no patamar de
+500 VUs.}
+\label{fig:grafana-ws}
+\end{figure}
+
+\subsection{Tolerância a falhas}
+
+O experimento automatizado de injeção de falhas executou com 3 réplicas do
+\textit{bid-service} e 2 réplicas do \textit{notification-service} sob carga
+contínua de 16 licitantes concorrentes e 8 espectadores WebSocket. Todas as 7
+verificações de resiliência foram aprovadas:
+
+\begin{enumerate}
+  \item \textbf{Continuidade na escrita após \texttt{docker kill}:} ao
+        derrubar abruptamente \texttt{bid-service-1} (código de saída 137), o
+        NGINX redirecionou imediatamente as requisições subsequentes às
+        réplicas remanescentes via \texttt{proxy\_next\_upstream} e
+        \texttt{least\_conn}. Ao longo de 902 requisições enviadas, o sistema
+        aceitou 517 lances (122 antes da falha, 191 durante a janela de
+        indisponibilidade e 204 após a recuperação), registrando apenas 3
+        respostas HTTP 5xx transitórias no instante exato do corte.
+  \item \textbf{Reinício automático de réplicas:} o encerramento abrupto do
+        processo Node.js (\texttt{SIGKILL}) em \texttt{bid-service-2} e em
+        \texttt{notification-service-1} acionou a política
+        \texttt{restart: unless-stopped} do Docker Compose. Ambos os
+        contêineres reiniciaram automaticamente (\texttt{restartCount = 1}) e
+        retornaram ao estado \texttt{healthy}.
+  \item \textbf{Reconexão WebSocket e recuperação por \textit{replay}:} dos 8
+        espectadores conectados, os 4 alocados na réplica
+        \texttt{notification-service-1} sofreram exatamente 1 desconexão e
+        reconectaram automaticamente, solicitando o \textit{replay} a partir
+        da última sequência recebida (\texttt{after\_sequence}). Esses quatro
+        clientes recuperaram, respectivamente, 9, 56, 60 e 60 eventos
+        perdidos durante a janela de reconexão. Ao término do teste, todos os
+        8 espectadores haviam observado exatamente os mesmos 517 eventos
+        únicos, sem lacunas.
+  \item \textbf{Durabilidade e invariantes pós-falha:} a auditoria no
+        PostgreSQL confirmou 517 lances persistidos contra 517 lances aceitos
+        pela API, com \textbf{zero violações} das invariantes (i) a (vi).
+\end{enumerate}
+
+\subsection{Análise crítica, dificuldades encontradas e limitações}
+\label{sec:dificuldades}
+
+O desenvolvimento e a validação experimental expuseram desafios práticos
+típicos de sistemas distribuídos, cujas causas raiz e soluções enriqueceram a
+arquitetura final:
+
+\begin{itemize}
+  \item \textbf{Dimensionamento de conexões no PostgreSQL
+        (\texttt{max\_connections=300}):} nos primeiros testes escalados para
+        4 réplicas, o limite padrão de 100 conexões do PostgreSQL foi
+        excedido, pois cada instância do \textit{bid-service} mantinha um
+        \textit{pool} de até 25 conexões somado aos \textit{pools} de
+        \textit{auth-service}, \textit{auction-service},
+        \textit{notification-service} e \textit{persistence-worker}. A elevação
+        para \texttt{max\_connections=300} eliminou as falhas de conexão sob
+        alta concorrência.
+  \item \textbf{Semântica de \texttt{docker kill} versus
+        \texttt{restart: unless-stopped}:} durante a implementação da injeção
+        de falhas, constatou-se que o Docker trata \texttt{docker kill} como
+        uma parada administrativa intencional do operador, não acionando o
+        reinício automático previsto em \texttt{unless-stopped} (a réplica
+        permanece em estado \texttt{exited} até intervenção manual). Por isso,
+        o teste validou ambos os cenários: \texttt{docker kill} para exercitar
+        o redirecionamento de tráfego no NGINX e \texttt{SIGKILL} direto no
+        processo interno da aplicação para validar a recuperação automática do
+        contêiner.
+  \item \textbf{Contenção de CPU em host único com 4 réplicas:} na matriz k6
+        em 500 VUs, escalar de 2 para 4 réplicas degradou a vazão total em
+        ambas as estratégias (em E2, de 1120,6 para 841,9~lances/s). Como o
+        gerador de carga k6 e mais de 15 contêineres competem pelos mesmos 10
+        núcleos do host, o aumento de réplicas eleva a troca de contexto e a
+        disputa por CPU, demonstrando que o ganho de escalabilidade horizontal
+        em host único possui um ponto de saturação bem definido.
+  \item \textbf{Consistência de leitura na janela assíncrona de E2:} em
+        testes interativos com dois participantes em réplicas distintas, um
+        usuário que entrava na sala logo após um lance observava o contador
+        atualizado no Redis, mas a lista histórica do PostgreSQL ainda não
+        continha o registro em trânsito no \textit{persistence-worker}. O
+        problema foi resolvido em duas frentes: no \textit{auction-service},
+        mesclando o histórico do PostgreSQL com o cache recente de eventos no
+        Redis em \texttt{GET /api/leiloes/:id}; e no cliente web, calculando a
+        maior sequência contígua localmente antes de enviar
+        \texttt{after\_sequence} no \textit{replay}.
+  \item \textbf{Tokens JWT \textit{stateless} obsoletos e reutilização de
+        identificadores:} ao reiniciar os dados de demonstração com
+        \texttt{TRUNCATE ... RESTART IDENTITY}, abas previamente autenticadas
+        continuavam enviando tokens JWT criptograficamente válidos cujo
+        \texttt{usuario\_id} não existia mais (gerando erro de chave
+        estrangeira no \textit{persistence-worker}) ou passava a pertencer a
+        outro apelido. A correção combinou validação do par
+        \texttt{(id, apelido)} no \textit{bid-service} (com cache positivo de
+        5~segundos por réplica para preservar o desempenho de E2) com a
+        preservação da tabela \texttt{usuarios} por padrão no
+        \texttt{scripts/seed.sh} (e uso de \texttt{DELETE} sem reiniciar a
+        sequência quando a limpeza de usuários é solicitada).
+  \item \textbf{Decisões de interface e \textit{fan-out} no catálogo:} para
+        evitar que múltiplas abas do mesmo navegador sobrescrevessem a sessão
+        em \texttt{localStorage}, adotou-se isolamento por aba com
+        \texttt{sessionStorage}. Além disso, optou-se por manter a tela de
+        catálogo desacoplada por \textit{polling} HTTP a cada 3~segundos (em
+        vez de uma sala WebSocket global), preservando o particionamento de
+        \textit{fan-out} por leilão; e corrigiu-se a abertura de leilões
+        agendados reenviando explicitamente a duração original planejada.
+\end{itemize}
+
+Por fim, três \textbf{limitações honestas} devem ser consideradas na
+interpretação dos resultados:
+\begin{enumerate}
+  \item \textbf{Implantação em host único:} embora a arquitetura seja
+        distribuída em contêineres independentes com comunicação via rede, a
+        execução em uma única máquina física impede observar falhas de
+        partição de rede reais e limita a escalabilidade horizontal aos
+        recursos do host.
+  \item \textbf{Compromisso de durabilidade da estratégia E2:} enquanto E1
+        oferece durabilidade imediata no momento do \texttt{COMMIT} do
+        PostgreSQL, E2 depende da persistência AOF do Redis
+        (\texttt{appendfsync everysec}, que admite uma janela teórica de até
+        1~segundo em queda abrupta de energia do nó) combinada à fila durável
+        do RabbitMQ até a efetivação pelo \textit{persistence-worker}.
+  \item \textbf{Instância única do \textit{auction-service} e ausência de
+        RBAC:} o serviço de ciclo de vida dos leilões e seu agendador de
+        encerramento operam em instância única (mitigada apenas pelo reinício
+        automático), e, seguindo a simplificação do RF1 (acesso apenas por
+        apelido), não há separação de papéis administrativos (RBAC) para
+        criação ou abertura de leilões.
+\end{enumerate}
 
 % =====================================================================
 \section{Conclusão}
 \label{sec:conclusao}
 
-\textit{Seção a ser desenvolvida na entrega final, com a síntese dos
-resultados, análise final do projeto, principais aprendizados e possíveis
-melhorias futuras.}
+Este trabalho apresentou o projeto, a implementação e a avaliação
+experimental de um sistema distribuído de leilões online em tempo real
+baseado em microsserviços conteinerizados. A separação entre o caminho de
+escrita sem estado (\textit{bid-service}) e o caminho de difusão em tempo
+real (\textit{notification-service}), desacoplados via RabbitMQ e servidos
+atrás de um balanceador NGINX, permitiu atender integralmente aos requisitos
+funcionais e não funcionais propostos.
 
+Em síntese, os resultados experimentais comprovaram que o controle explícito
+de concorrência é indispensável para a integridade do domínio: enquanto a
+abordagem ingênua produziu 846 violações de consistência sob disputa
+simultânea, ambas as estratégias implementadas (E1 e E2) mantiveram
+\textbf{zero violações} das seis invariantes tanto nos testes de corretude
+quanto nas 72 rodadas de carga com até 500 usuários virtuais e na injeção de
+falhas. A comparação experimental quantificou o compromisso clássico entre
+desempenho e durabilidade imediata: a validação atômica via script Lua no
+Redis (E2) superou o bloqueio pessimista no PostgreSQL (E1) em mais de duas
+vezes na vazão de lances aceitos (148,2 contra 71,3~aceitos/s com 2 réplicas e
+500 VUs) e reduziu a latência p99 em aproximadamente três vezes (43,24~ms
+contra 130,80~ms), ao custo de depender de persistência assíncrona e AOF para
+durabilidade. Os testes de tolerância a falhas confirmaram continuidade de
+serviço, recuperação automática de réplicas e zero perda de lances ou eventos
+WebSocket (517/517 persistidos e entregues).
+
+Como principais aprendizados do projeto, destacam-se: a importância de
+auditar invariantes formalmente em vez de confiar apenas em métricas de
+latência; o impacto prático da consistência eventual na leitura durante
+janelas de persistência assíncrona; o papel essencial da idempotência no
+processamento de filas duráveis; a diferença operacional entre parada
+administrativa (\texttt{docker kill}) e falha de processo em políticas de
+reinício; e a necessidade de dimensionar corretamente \textit{pools} de
+conexões e reconhecer limites de CPU em experimentos de host único.
+
+Para trabalhos futuros, propõem-se quatro evoluções naturais: (i) migração da
+orquestração para \textbf{Kubernetes} em múltiplos nós físicos ou virtuais,
+com escalonamento automático via \textit{Horizontal Pod Autoscaler} (HPA) e
+autocura nativa \cite{kubernetesdocs}; (ii) introdução de \textbf{eleição de
+líder} (por exemplo, baseada em consenso Raft \cite{ongaro2014} ou
+\textit{leases} distribuídos) para replicar o \textit{auction-service} e
+eliminar o ponto único de falha do agendador de encerramento; (iii)
+implementação do \textbf{controle de concorrência otimista} \cite{kung1981}
+como terceira estratégia experimental para ampliar a comparação sob
+diferentes graus de contenção; e (iv) adição de controle de acesso baseado em
+papéis (RBAC) nas reivindicações do JWT para distinguir participantes e
+leiloeiros em ambientes públicos abertos.
+
+\clearpage
 \bibliographystyle{sbc}
 \bibliography{referencias}
 
